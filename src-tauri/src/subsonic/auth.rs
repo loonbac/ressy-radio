@@ -96,6 +96,19 @@ pub async fn require_auth(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use crate::library::LibraryCache;
+
+    fn make_state() -> AppState {
+        AppState {
+            library_root: PathBuf::from("/tmp"),
+            user: "musica".into(),
+            token_secret: "dev-secret-change-me".into(),
+            cors_origin: "*".into(),
+            library: Arc::new(LibraryCache::empty()),
+        }
+    }
 
     #[test]
     fn token_equals_md5_of_secret_plus_salt() {
@@ -113,12 +126,7 @@ mod tests {
 
     #[test]
     fn validate_accepts_correct_token() {
-        let state = AppState {
-            library_root: PathBuf::from("/tmp"),
-            user: "musica".into(),
-            token_secret: "dev-secret-change-me".into(),
-            cors_origin: "*".into(),
-        };
+        let state = make_state();
         let salt = "saltsalt";
         let token = compute_token(&state.token_secret, salt);
         let params = AuthParams {
@@ -133,12 +141,7 @@ mod tests {
 
     #[test]
     fn validate_rejects_wrong_user() {
-        let state = AppState {
-            library_root: PathBuf::from("/tmp"),
-            user: "musica".into(),
-            token_secret: "dev-secret-change-me".into(),
-            cors_origin: "*".into(),
-        };
+        let state = make_state();
         let params = AuthParams {
             u: Some("intruder".into()),
             t: Some("00000000000000000000000000000000".into()),
@@ -152,12 +155,7 @@ mod tests {
 
     #[test]
     fn validate_rejects_missing_params() {
-        let state = AppState {
-            library_root: PathBuf::from("/tmp"),
-            user: "musica".into(),
-            token_secret: "dev-secret-change-me".into(),
-            cors_origin: "*".into(),
-        };
+        let state = make_state();
         let params = AuthParams {
             u: None,
             t: Some("00".into()),

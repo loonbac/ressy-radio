@@ -1,0 +1,11 @@
+// Library module — read-side cache of the user's music library.
+//
+// Public API:
+//   * [`types`] — `Track`, `Album`, `Artist`, `LibraryCache`
+//   * [`scan`]  — `scan_library` (cold scan), `load_or_scan` (cached)
+
+pub mod scan;
+pub mod types;
+
+pub use scan::load_or_scan;
+pub use types::{Album, Artist, LibraryCache, Track};
