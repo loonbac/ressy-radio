@@ -1,0 +1,146 @@
+# Tasks: Subsonic Server + Auto-DJ
+
+## Review Workload Forecast
+
+- Changed lines: ~3,640 / ~45 files
+- 400-line risk: Low (avg ~330/PR, max 390)
+- Chained PRs: Yes (11)
+- Strategy: force-chained (C3)
+- Chain: feature-branch-chain
+
+Decision needed before apply: No
+Chained PRs recommended: Yes
+Chain strategy: feature-branch-chain
+400-line budget risk: Low
+
+**Why feature-branch-chain:** Tracker branch keeps each PR diff focused; preserves rollback control across integration.
+
+### Suggested Work Units (PR → goal → base)
+
+- PR-1: Tauri shell + Vite (~350) — main
+- PR-2: Auth + 4 read endpoints (~380) — tracker
+- PR-3: stream + browse endpoints + Range (~390) — PR-2
+- PR-4: getCoverArt + scrobble + getSong + setAutoDj (~280) — PR-3
+- PR-5: QR + djStore + i18n (~300) — PR-4
+- PR-6: essentia + Camelot (~370) — PR-1,PR-4
+- PR-7: SQLite + recency queue (~340) — PR-6
+- PR-8: AutoDjEngine + scoring (~360) — PR-7
+- PR-9: Crossfade + EQ (~340) — PR-8
+- PR-10: DJ UI components (~350) — PR-5,PR-8,PR-9
+- PR-11: Phone toggle E2E + docs (~180) — PR-10
+
+## Phase 1: Tauri Foundation (PR-1)
+
+- [x] 0.1 Delete `package-lock.json` (npm lockfile removed; pnpm is the only package manager)
+- [x] 0.2 Create `.npmrc` with security hardening (engine-strict, audit-level=high, etc.)
+- [x] 0.3 Create `.pnpmrc` with pnpm-specific config (strict-peer-deps=false, etc.)
+- [x] 0.4 Verify `package.json` scripts (no `npm` references; vite/tsc/vitest only)
+- [x] 0.5 Add `engines` field to `package.json` (node>=20, pnpm>=9)
+- [x] 0.6 Run `pnpm install` → `pnpm-lock.yaml` generated (67 KB, 178 packages)
+- [x] 0.7 Run `pnpm run test` → 422/422 tests pass
+- [x] 0.8 Run `pnpm run build` → production SPA bundle succeeds (404 KB JS / 50 KB CSS)
+- [x] 0.9 Add `package-lock.json` to `.gitignore`
+- [x] 1.1.1 `pnpm add -D @tauri-apps/cli@^2.0` → 2.11.3 installed
+- [x] 1.1.2 `pnpm add @tauri-apps/api@^2.0` → 2.11.1 installed
+- [x] 1.2.1 Create `src-tauri/Cargo.toml` (tauri 2.0, serde, serde_json)
+- [x] 1.2.2 Create `src-tauri/build.rs` (tauri_build::build())
+- [x] 1.2.3 Create `src-tauri/tauri.conf.json` (devUrl=http://localhost:5173, frontendDist=../dist)
+- [x] 1.2.4 Create `src-tauri/src/main.rs` (calls musica_lib::run())
+- [x] 1.2.5 Create `src-tauri/src/lib.rs` (minimal Tauri Builder stub)
+- [x] 1.2.6 Create placeholder icons (32x32, 128x128, 128x128@2x, icon.ico, icon.icns)
+- [x] 1.3.1 Vite `clearScreen: false` (so Cargo output is visible)
+- [x] 1.3.2 Vite `envPrefix: ['VITE_', 'TAURI_']`
+- [x] 1.3.3 Vite `server.port: 5173`
+- [x] 1.3.4 Vite `server.strictPort: true`
+- [x] 1.3.5 Vite `server.host: 'localhost'` (Subsonic traffic goes through Tauri :4533, not Vite)
+- [x] 1.4.1 `.gitignore` adds `src-tauri/target/`
+- [x] 1.4.2 `Cargo.lock` committed for src-tauri (binary reproducibility)
+- [x] 1.4.3 `.gitignore` ignores `package-lock.json`
+- [x] 1.5.1 `cd src-tauri && cargo check` → PASS (48s after first dep download)
+- [x] 1.5.2 `pnpm install` → Tauri deps resolve (240 packages, esbuild postinstall approved)
+- [x] 1.5.3 `pnpm run test` → 422/422 pass
+- [x] 1.5.4 `pnpm run build` → production bundle succeeds
+- [x] 1.5.5 `cd src-tauri && cargo build` → PASS (1m 53s; 180MB debug binary produced)
+- [ ] 1.5.6 `cd src-tauri && cargo tauri build` (release + bundle) — **DEFERRED to user** (10-15 min; documented in README)
+- [x] 1.6.1 README created with Tauri section, pnpm requirement, scripts, project layout
+
+## Phase 2: Subsonic Server (PR-2 to PR-4)
+
+### PR-2 (server skeleton + 4 read endpoints) — DONE
+- [x] 2.1.1 Add axum/tokio/tower/tower-http/tracing deps to `src-tauri/Cargo.toml`
+- [x] 2.1.2 Create `src-tauri/src/subsonic/mod.rs` (module decl + re-exports)
+- [x] 2.1.3 Create `src-tauri/src/subsonic/error.rs` (`SubsonicError` enum, codes 0/10/20/30/40/41/50/60/70, envelope helper)
+- [x] 2.1.4 Create `src-tauri/src/subsonic/auth.rs` (md5 token validation, `require_auth` middleware)
+- [x] 2.1.5 Create `src-tauri/src/subsonic/response.rs` (`ok()` / `err()` builders)
+- [x] 2.1.6 Implement `ping` handler (no auth)
+- [x] 2.1.7 Implement `getLicense` handler (no auth)
+- [x] 2.1.8 Create `src-tauri/src/subsonic/router.rs` (`build_router(state)`)
+- [x] 2.2.1 Implement `getMusicFolders` handler (auth)
+- [x] 2.2.2 Define `AppState` in `state.rs` + config loader in `config.rs`
+- [x] 2.2.3 Apply `require_auth` middleware to protected routes (getMusicFolders, getArtists)
+- [x] 2.2.4 Implement `getArtists` handler (placeholder; real FileScanner wire-up in PR-3+)
+- [x] 2.3.1 Add `http-body-util` dev-dep + `__test_support` re-exports
+- [x] 2.3.2 Test `ping` envelope (200, status=ok, version=1.16.1)
+- [x] 2.3.3 Test `getLicense` (200, license.valid=true)
+- [x] 2.3.4 Test `getMusicFolders` with invalid creds → code 40
+- [x] 2.3.5 Test `getMusicFolders` with valid auth → folder.id=1
+- [x] 2.3.6 Test `getArtists` with valid auth → has artists.index[0].name
+- [x] 2.3.7 Test error envelope shape on auth failure (code+message)
+- [x] 2.3.8 Test CORS preflight (`OPTIONS` → 200, `Access-Control-Allow-Origin: *`)
+- [x] 2.4.1 Wire server into `lib.rs` (port 4533 with 4534–4538 fallback)
+- [x] 2.4.2 Initialize `tracing_subscriber` with `RUST_LOG=info` default
+- [x] 2.4.3 Add CORS layer (`AllowOrigin::any()`, GET/POST/OPTIONS)
+- [x] 2.4.4 Add Tauri command `get_subsonic_port()`
+- [x] 2.4.5 Emit `subsonic:ready` event with `{port, url}`
+- [x] 2.5.1 Frontend `main.tsx` calls `invoke('get_subsonic_port')` + logs URL
+- [x] 2.5.2 Frontend listens for `subsonic:ready` event + logs
+- [x] 2.5.3 Create `src/types/subsonic.ts` (`SubsonicServerInfo` interface)
+- [x] 2.5.4 Wrap Tauri calls in `VITE_ENABLE_SUBSONIC !== 'false'` feature flag
+- [x] 2.6.1 `pnpm test` → 422/422 pass
+- [x] 2.6.2 `pnpm run build` → production bundle succeeds (~406 KB JS / 50 KB CSS)
+- [x] 2.6.3 `cargo check` → compiles
+- [x] 2.6.4 `cargo test` → 20/20 Rust tests pass (10 unit + 10 integration)
+- [x] 2.6.5 `cargo build` → debug binary builds clean
+- [x] 2.6.6 Manual smoke: server starts on :4533, all 4 endpoints respond correctly (curl-verified), CORS preflight works
+
+### PR-3 (browse + stream) — TODO
+- [ ] 2.3 getArtist/getAlbum/getMusicDirectory in `library.rs`
+- [ ] 2.4 `stream` (`stream.rs`) with Range (tower-http)
+- [ ] 2.5 Range contract tests (206 + 200)
+
+### PR-4 (artwork + scrobble + setAutoDj) — TODO
+- [ ] 2.6 getCoverArt bridge to `ArtworkService`
+- [ ] 2.7 getSong + idempotent scrobble buffer
+- [ ] 2.8 `setAutoDj` action + CORS (`*`)
+
+## Phase 3: Library Analysis (PR-5 to PR-7)
+
+- [ ] 3.1 Create `src/stores/djStore.ts` (per design)
+- [ ] 3.2 DJ i18n strings `translations/{en,es}.ts`
+- [ ] 3.3 `QrServerPanel.tsx` + wire into `NavigationSidebar.tsx`
+- [ ] 3.4 Add `essentia.js` + WASM loader deps
+- [ ] 3.5 Create `services/analysis/analysis.worker.ts`
+- [ ] 3.6 `camelot.ts` (24 codes)
+- [ ] 3.7 Bridge worker → Tauri `analyze_track`
+- [ ] 3.8 `rusqlite` schema (bpm, key, camelot, ts)
+- [ ] 3.9 Background queue Rust (recency, ≥10/min)
+- [ ] 3.10 Hook FileScanner new-track → enqueue
+
+## Phase 4: Auto-DJ Engine + Crossfade (PR-8 to PR-10)
+
+- [ ] 4.1 `Camelot.compatibility` + `BpmFilter` scoring
+- [ ] 4.2 `AutoDjEngine.selectNext` + fallback
+- [ ] 4.3 Unit tests all scoring branches
+- [ ] 4.4 `AudioEngine.ts` emit `trackending`
+- [ ] 4.5 `CrossfadeCoordinator.ts` 2 sources + GainNode
+- [ ] 4.6 3-band EQ swap (BiquadFilter) last 4s
+- [ ] 4.7 Unit tests gain + EQ ramps
+- [ ] 4.8 `DjToggle.tsx` + `CrossfadePreview.tsx` + `AnalysisStatus.tsx`
+- [ ] 4.9 Wire djStore into `playerController.ts`
+
+## Phase 5: E2E + Verification (PR-11)
+
+- [ ] 5.1 Symfonium: connect, browse, stream, seek
+- [ ] 5.2 Toggle Auto-DJ from phone
+- [ ] 5.3 Update README + Symfonium config
+- [ ] 5.4 Full suite: 422 + new pass
