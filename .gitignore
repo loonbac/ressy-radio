@@ -1,0 +1,17 @@
+# Local Pi runtime state
+.atl/
+
+# Node / Vite build artifacts
+node_modules/
+dist/
+coverage/
+
+# npm lockfile — we use pnpm (pnpm-lock.yaml is the source of truth)
+package-lock.json
+
+# Rust / Tauri build artifacts
+src-tauri/target/
+# Tauri auto-generated registry (capability manifests, schemas).
+src-tauri/gen/
+# Cargo.lock IS committed for src-tauri (binary reproducibility);
+# the lockfile pins exact Tauri/WRY/GTK crate versions for reproducible bundles.
