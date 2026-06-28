@@ -865,3 +865,712 @@ async fn real_socket_smoke_stream_range() {
     assert_eq!(body.len(), 10, "body should be exactly 10 bytes");
     assert_eq!(body, &payload[10..20]);
 }
+
+// ----------------------------------------------------------------------------
+// PR-4: getSong + getCoverArt + scrobble + setAutoDj
+// ----------------------------------------------------------------------------
+//
+// Tests for the four new endpoints. Each endpoint has a "happy path",
+// a "not found / unknown id" path, and a "no auth → code 40" path
+// (the S3 carry-forward from PR-3).
+//
+// `getCoverArt` is special — it returns raw image bytes, not a Subsonic
+// envelope, so its tests assert on the body bytes and the Content-Type
+// header directly. We seed the cover cache with a known byte sequence
+// (a JPEG magic header + padding) so we don't need a real FLAC with
+// embedded art to exercise the handler.
+
+/// Fake "JPEG" payload used by getCoverArt tests. Starts with the JPEG
+/// magic bytes (`FF D8 FF E0`) so we can assert the Content-Type
+/// contract and prove the body bytes round-trip through the cache.
+fn fake_jpeg(seed: u8) -> Vec<u8> {
+    let mut v = vec![0xFF, 0xD8, 0xFF, 0xE0];
+    for i in 0..64 {
+        v.push(seed.wrapping_add(i as u8));
+    }
+    v
+}
+
+/// `getSong` happy path: returns the full Subsonic song shape.
+#[tokio::test]
+async fn get_song_returns_full_song_shape() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-gs-1");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getSong.view?id={}&{}", stream_id, qs))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+    let song = &body["subsonic-response"]["song"];
+    assert_eq!(song["id"], stream_id);
+    // All required Subsonic song fields:
+    for field in &[
+        "id",
+        "parent",
+        "title",
+        "album",
+        "artist",
+        "track",
+        "size",
+        "contentType",
+        "suffix",
+        "duration",
+        "bitRate",
+        "path",
+        "coverArt",
+    ] {
+        assert!(song.get(*field).is_some(), "missing song field {}", field);
+    }
+    // The stream_track uses a temp file but the LibraryCache stores
+    // the absolute path; we assert only that the path string is non-empty.
+    assert!(!song["path"].as_str().unwrap().is_empty());
+}
+
+/// `getSong` with an id that isn't in the library → code 70.
+#[tokio::test]
+async fn get_song_unknown_id_returns_code_70() {
+    let state = test_state();
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-gs-2");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getSong.view?id=tr-nope&{}", qs))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    assert_eq!(body["subsonic-response"]["status"], "failed");
+    assert_eq!(body["subsonic-response"]["error"]["code"], 70);
+}
+
+/// `getSong` without auth → code 40 (PR-3 S3 carry-forward).
+/// Send a *present-but-wrong* token so the middleware hits the
+/// "wrong credentials" branch (code 40) rather than the "missing
+/// parameter" branch (code 10). This matches how PR-2 verified the
+/// auth middleware itself.
+#[tokio::test]
+async fn get_song_without_auth_returns_code_40() {
+    let state = test_state();
+    let app = build_test_router(state);
+
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(
+            "/rest/getSong.view?id=tr-anything\
+             &u=musica&t=00000000000000000000000000000000&s=any-salt&v=1.16.1&c=test",
+        )
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    assert_eq!(body["subsonic-response"]["status"], "failed");
+    assert_eq!(body["subsonic-response"]["error"]["code"], 40);
+}
+
+/// `getSong` full-shape verification: album, artist, year, trackNumber,
+/// discNumber, genre are populated from the fixture.
+#[tokio::test]
+async fn get_song_full_shape_verification() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    // Use the "In the Flesh?" track which has full metadata.
+    let track_id = LibraryCache::track_id(&PathBuf::from("/music/pf/wall/01.flac"));
+    let qs = auth_query(&state.user, &state.token_secret, "salt-gs-3");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getSong.view?id={}&{}", track_id, qs))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    let song = &body["subsonic-response"]["song"];
+    assert_eq!(song["title"], "In the Flesh?");
+    assert_eq!(song["album"], "The Wall");
+    assert_eq!(song["artist"], "Pink Floyd");
+    assert_eq!(song["year"], 1979);
+    assert_eq!(song["track"], 1);
+    assert_eq!(song["discNumber"], 1);
+    assert_eq!(song["suffix"], "flac");
+    assert_eq!(song["contentType"], "audio/flac");
+    assert_eq!(song["duration"], 100);
+    assert_eq!(song["bitRate"], 900);
+    assert_eq!(song["genre"], "Rock");
+    // albumId and artistId are deterministic from the fixture names.
+    assert_eq!(
+        song["albumId"],
+        LibraryCache::album_id("Pink Floyd", "The Wall")
+    );
+    assert_eq!(song["artistId"], LibraryCache::artist_id("Pink Floyd"));
+}
+
+/// `getCoverArt` happy path: a cache hit returns the cached bytes with
+/// the matching Content-Type. We seed the cache directly because
+/// building a real FLAC with embedded art in a test is overkill.
+#[tokio::test]
+async fn get_cover_art_returns_cached_bytes_with_correct_content_type() {
+    let state = test_state();
+    let cover_id = "tr-deadbeef";
+    let payload = fake_jpeg(0x42);
+    state.cover_cache.write().unwrap().insert(
+        cover_id.to_string(),
+        musica_lib::__test_support::CachedPicture {
+            data: payload.clone(),
+            mime: "image/jpeg".to_string(),
+        },
+    );
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-cca-1");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getCoverArt.view?id={}&{}", cover_id, qs))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(
+        resp.headers().get(header::CONTENT_TYPE).unwrap(),
+        "image/jpeg"
+    );
+    assert_eq!(
+        resp.headers().get(header::CONTENT_LENGTH).unwrap(),
+        payload.len().to_string().as_str()
+    );
+
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.as_ref(), payload.as_slice());
+}
+
+/// `getCoverArt` fallback: a cache miss + no extractable picture →
+/// the handler returns the 1x1 transparent PNG placeholder. We
+/// exercise this by requesting a cover id that has no entry in either
+/// the cache or the library.
+#[tokio::test]
+async fn get_cover_art_returns_placeholder_when_no_picture_found() {
+    let state = test_state();
+    let app = build_test_router(state.clone());
+
+    // `tr-zonk` is not in the library cache, so the extraction path
+    // returns None and the placeholder is served.
+    let qs = auth_query(&state.user, &state.token_secret, "salt-cca-2");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getCoverArt.view?id=tr-zonk&{}", qs))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(
+        resp.headers().get(header::CONTENT_TYPE).unwrap(),
+        "image/png"
+    );
+
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    // PNG signature: 89 50 4E 47 0D 0A 1A 0A
+    assert_eq!(&bytes[..8], &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    // The placeholder is a fixed 67-byte 1x1 transparent PNG.
+    assert_eq!(bytes.len(), 67);
+}
+
+/// `getCoverArt` without auth → code 40 (PR-3 S3 carry-forward).
+/// Send a present-but-wrong token so the middleware hits the
+/// "wrong credentials" branch.
+#[tokio::test]
+async fn get_cover_art_without_auth_returns_code_40() {
+    let state = test_state();
+    let app = build_test_router(state);
+
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(
+            "/rest/getCoverArt.view?id=tr-anything\
+             &u=musica&t=00000000000000000000000000000000&s=any-salt&v=1.16.1&c=test",
+        )
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    assert_eq!(body["subsonic-response"]["status"], "failed");
+    assert_eq!(body["subsonic-response"]["error"]["code"], 40);
+}
+
+/// `scrobble` happy path: a fresh scrobble is recorded (buffer len
+/// grows). Returns a Subsonic ok envelope.
+#[tokio::test]
+async fn scrobble_records_fresh_play() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-scb-1");
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!(
+            "/rest/scrobble.view?id={}&submission=true&time=1700000000000&{}",
+            stream_id, qs
+        ))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+    assert_eq!(state.scrobble_buffer.len(), 1);
+}
+
+/// `scrobble` with `submission=false` is still recorded (the buffer
+/// keeps `submission` as a flag). Two different submissions on the
+/// same `(track_id, time)` tuple are dedup'd.
+#[tokio::test]
+async fn scrobble_submission_false_is_recorded() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-scb-2");
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!(
+            "/rest/scrobble.view?id={}&submission=false&time=1700000001000&{}",
+            stream_id, qs
+        ))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+    assert_eq!(state.scrobble_buffer.len(), 1);
+}
+
+/// Duplicate `(track_id, time)` tuples are deduplicated — the second
+/// submit returns ok but doesn't grow the buffer.
+#[tokio::test]
+async fn scrobble_dedupes_duplicate_tuple() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-scb-3");
+
+    // First submit.
+    let req1 = Request::builder()
+        .method(Method::POST)
+        .uri(format!(
+            "/rest/scrobble.view?id={}&submission=true&time=1700000002000&{}",
+            stream_id, qs
+        ))
+        .body(Body::empty())
+        .unwrap();
+    let _ = app.clone().oneshot(req1).await.unwrap();
+    assert_eq!(state.scrobble_buffer.len(), 1);
+
+    // Identical tuple — dedup'd.
+    let req2 = Request::builder()
+        .method(Method::POST)
+        .uri(format!(
+            "/rest/scrobble.view?id={}&submission=true&time=1700000002000&{}",
+            stream_id, qs
+        ))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req2).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+    // Buffer didn't grow.
+    assert_eq!(state.scrobble_buffer.len(), 1);
+}
+
+/// `scrobble` without auth → code 40 (PR-3 S3 carry-forward).
+/// Send a present-but-wrong token so the middleware hits the
+/// "wrong credentials" branch.
+#[tokio::test]
+async fn scrobble_without_auth_returns_code_40() {
+    let state = test_state();
+    let app = build_test_router(state);
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(
+            "/rest/scrobble.view?id=tr-anything&submission=true\
+             &u=musica&t=00000000000000000000000000000000&s=any-salt&v=1.16.1&c=test",
+        )
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    assert_eq!(body["subsonic-response"]["status"], "failed");
+    assert_eq!(body["subsonic-response"]["error"]["code"], 40);
+}
+
+/// `setAutoDj` enable: POST with `enabled=true` flips the flag.
+#[tokio::test]
+async fn set_auto_dj_enable_flips_flag() {
+    let state = test_state();
+    assert!(!*state.auto_dj_enabled.read().unwrap());
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-sadj-1");
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/rest/setAutoDj.view?enabled=true&{}", qs))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+    assert!(*state.auto_dj_enabled.read().unwrap());
+}
+
+/// `setAutoDj` disable: POST with `enabled=false` flips the flag back.
+#[tokio::test]
+async fn set_auto_dj_disable_flips_flag() {
+    let state = test_state();
+    *state.auto_dj_enabled.write().unwrap() = true;
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-sadj-2");
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/rest/setAutoDj.view?enabled=false&{}", qs))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+    assert!(!*state.auto_dj_enabled.read().unwrap());
+}
+
+/// `setAutoDj` idempotency: two enables in a row both succeed, the
+/// flag stays `true`. (This matters because phone clients sometimes
+/// retry the same call.)
+#[tokio::test]
+async fn set_auto_dj_repeat_is_idempotent() {
+    let state = test_state();
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-sadj-3");
+    let uri = format!("/rest/setAutoDj.view?enabled=true&{}", qs);
+
+    let req1 = Request::builder()
+        .method(Method::POST)
+        .uri(&uri)
+        .body(Body::empty())
+        .unwrap();
+    let resp1 = app.clone().oneshot(req1).await.unwrap();
+    assert_eq!(resp1.status(), StatusCode::OK);
+
+    let req2 = Request::builder()
+        .method(Method::POST)
+        .uri(&uri)
+        .body(Body::empty())
+        .unwrap();
+    let resp2 = app.oneshot(req2).await.unwrap();
+    assert_eq!(resp2.status(), StatusCode::OK);
+
+    assert!(*state.auto_dj_enabled.read().unwrap());
+}
+
+/// `setAutoDj` without auth → code 40 (PR-3 S3 carry-forward).
+/// Send a present-but-wrong token so the middleware hits the
+/// "wrong credentials" branch.
+#[tokio::test]
+async fn set_auto_dj_without_auth_returns_code_40() {
+    let state = test_state();
+    let app = build_test_router(state);
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(
+            "/rest/setAutoDj.view?enabled=true\
+             &u=musica&t=00000000000000000000000000000000&s=any-salt&v=1.16.1&c=test",
+        )
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    assert_eq!(body["subsonic-response"]["status"], "failed");
+    assert_eq!(body["subsonic-response"]["error"]["code"], 40);
+}
+
+// ----------------------------------------------------------------------------
+// PR-4 carry-forwards: S2 (open-ended + suffix Range forms at the stream
+// endpoint) and S3 (no-auth → code 40 for new endpoints). S3 is covered
+// by `get_song_without_auth_returns_code_40` etc. above; S2 needs new
+// integration tests because the parser was only unit-tested in PR-3.
+// ----------------------------------------------------------------------------
+
+/// S2: `Range: bytes=N-` (open-ended) returns 206 with the trailing
+/// slice. PR-3 unit-tested the parser but not the end-to-end path.
+#[tokio::test]
+async fn stream_open_ended_range_returns_206_with_trailing_slice() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let payload: Vec<u8> = (0u8..=255).cycle().take(512).collect();
+    std::fs::write(tmp.path(), &payload).unwrap();
+
+    let track_id = LibraryCache::track_id(&PathBuf::from(tmp.path()));
+    let lib = fixture_library(&track_id, &tmp.path().to_path_buf());
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-rng-open");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/stream.view?id={}&{}", track_id, qs))
+        // Open-ended from byte 100 → bytes 100..=511 (412 bytes).
+        .header(header::RANGE, "bytes=100-")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        resp.headers().get(header::CONTENT_RANGE).unwrap(),
+        "bytes 100-511/512"
+    );
+
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.len(), 412);
+    assert_eq!(&bytes[..], &payload[100..]);
+}
+
+/// S2: `Range: bytes=-M` (suffix, last M bytes) returns 206 with the
+/// final M bytes of the file.
+#[tokio::test]
+async fn stream_suffix_range_returns_206_with_last_m_bytes() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let payload: Vec<u8> = (0u8..=255).cycle().take(512).collect();
+    std::fs::write(tmp.path(), &payload).unwrap();
+
+    let track_id = LibraryCache::track_id(&PathBuf::from(tmp.path()));
+    let lib = fixture_library(&track_id, &tmp.path().to_path_buf());
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-rng-suffix");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/stream.view?id={}&{}", track_id, qs))
+        // Last 50 bytes → bytes 462..=511.
+        .header(header::RANGE, "bytes=-50")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        resp.headers().get(header::CONTENT_RANGE).unwrap(),
+        "bytes 462-511/512"
+    );
+
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.len(), 50);
+    assert_eq!(&bytes[..], &payload[462..]);
+}
+
+/// PR-4 real-socket smoke for `getCoverArt`. PR-3 verify recommended
+/// keeping one real-socket smoke per PR for any new endpoint that
+/// returns binary bytes; getCoverArt is the natural candidate.
+///
+/// We seed the cover cache with a known JPEG byte sequence, then
+/// dispatch a raw HTTP request over a real `TcpListener` and assert
+/// the framing (HTTP/1.1 200 + Content-Type: image/jpeg +
+/// Content-Length + body bytes match the cached payload).
+#[tokio::test]
+async fn real_socket_smoke_get_cover_art() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let state = test_state();
+    let cover_id = "tr-smoke-1";
+    let payload = fake_jpeg(0xAB);
+    state.cover_cache.write().unwrap().insert(
+        cover_id.to_string(),
+        musica_lib::__test_support::CachedPicture {
+            data: payload.clone(),
+            mime: "image/jpeg".to_string(),
+        },
+    );
+    let app = build_test_router(state.clone());
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-cc-smoke");
+    let request = format!(
+        "GET /rest/getCoverArt.view?id={}&{} HTTP/1.1\r\n\
+         Host: 127.0.0.1:{}\r\n\
+         Connection: close\r\n\r\n",
+        cover_id, qs, port
+    );
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).await.unwrap();
+    let response_str = String::from_utf8_lossy(&response);
+    let response_lower = response_str.to_lowercase();
+
+    assert!(
+        response_str.starts_with("HTTP/1.1 200"),
+        "expected 200 OK; got:\n{}",
+        response_str.lines().next().unwrap_or("")
+    );
+    assert!(
+        response_lower.contains("content-type: image/jpeg"),
+        "missing Content-Type header:\n{}",
+        response_str
+    );
+    let len_header = format!("content-length: {}", payload.len());
+    assert!(
+        response_lower.contains(&len_header),
+        "missing Content-Length header (expected `{}`):\n{}",
+        len_header,
+        response_str
+    );
+
+    // Body is everything after the CRLF CRLF separator.
+    let body_start = response_str
+        .find("\r\n\r\n")
+        .map(|i| i + 4)
+        .expect("response missing header terminator");
+    let body = &response[body_start..];
+    assert_eq!(body.len(), payload.len());
+    assert_eq!(body, payload.as_slice());
+}
+
+/// PR-4 real-socket smoke for `setAutoDj` POST. Distinct from the
+/// GET smokes above: confirms the POST method is wired correctly at
+/// the router level over a real socket.
+///
+/// Per Subsonic convention, the auth params (u/t/s/v/c) go in the URL
+/// query string — even for POST. The action-specific params
+/// (`enabled=true`) also go in the query string (Symfonium sends them
+/// there). The POST body is technically optional; we send an empty
+/// body for symmetry.
+#[tokio::test]
+async fn real_socket_smoke_set_auto_dj_post() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let state = test_state();
+    let app = build_test_router(state.clone());
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-sadj-smoke");
+    let request = format!(
+        "POST /rest/setAutoDj.view?enabled=true&{} HTTP/1.1\r\n\
+         Host: 127.0.0.1:{}\r\n\
+         Content-Length: 0\r\n\
+         Connection: close\r\n\r\n",
+        qs, port
+    );
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).await.unwrap();
+    let response_str = String::from_utf8_lossy(&response);
+    let response_lower = response_str.to_lowercase();
+
+    assert!(
+        response_str.starts_with("HTTP/1.1 200"),
+        "expected 200 OK; got:\n{}",
+        response_str.lines().next().unwrap_or("")
+    );
+    assert!(
+        response_lower.contains("content-type: application/json"),
+        "missing JSON Content-Type:\n{}",
+        response_str
+    );
+    assert!(
+        response_lower.contains("\"status\":\"ok\""),
+        "expected ok envelope, got:\n{}",
+        response_str
+    );
+
+    // Confirm the flag flipped on the server side.
+    assert!(
+        *state.auto_dj_enabled.read().unwrap(),
+        "flag should be true after POST setAutoDj"
+    );
+}

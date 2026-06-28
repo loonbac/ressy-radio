@@ -9,21 +9,27 @@
 //
 // All endpoints live under `/rest/*.view` per the Subsonic convention.
 //
-// PR-3 adds the W2 carry-forward fix: a `.fallback()` that turns an
+// PR-3 added the W2 carry-forward fix: a `.fallback()` that turns an
 // unrecognised `/rest/*` path into a Subsonic code-70 envelope so
-// clients can parse the response cleanly. Without this, axum returns
-// a plain-text 404 that no Subsonic client understands.
+// clients can parse the response cleanly.
+//
+// PR-4 closes out the 10-endpoint MVP:
+//   * GET  /rest/getSong.view          — single track detail
+//   * GET  /rest/getCoverArt.view      — raw image bytes (Content-Type set)
+//   * POST /rest/scrobble.view         — idempotent play record
+//   * POST /rest/setAutoDj.view        — **non-Subsonic** DD7 custom action
 
 use axum::middleware;
-use axum::routing::get;
-use axum::Router;
 use axum::response::IntoResponse;
+use axum::routing::{get, post};
+use axum::Router;
 
 use crate::subsonic::auth::require_auth;
 use crate::subsonic::error::SubsonicError;
 use crate::subsonic::handlers::{
-    get_album, get_artist, get_artists, get_license, get_music_directory,
-    get_music_folders, ping, stream,
+    get_album, get_artist, get_artists, get_cover_art, get_license,
+    get_music_directory, get_music_folders, get_song, ping, scrobble,
+    set_auto_dj, stream,
 };
 use crate::subsonic::response::err;
 use crate::subsonic::state::AppState;
@@ -36,7 +42,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/getArtist.view", get(get_artist))
         .route("/getAlbum.view", get(get_album))
         .route("/getMusicDirectory.view", get(get_music_directory))
+        .route("/getSong.view", get(get_song))
+        .route("/getCoverArt.view", get(get_cover_art))
         .route("/stream.view", get(stream))
+        .route("/scrobble.view", post(scrobble))
+        .route("/setAutoDj.view", post(set_auto_dj))
         .layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     let public = Router::new()

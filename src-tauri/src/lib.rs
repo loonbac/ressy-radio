@@ -6,9 +6,14 @@
 //   - Emits `subsonic:ready` once the chosen port is bound
 //   - Exposes `get_subsonic_port` so the SPA can discover the URL
 //
+// PR-4 adds the `get_auto_dj_enabled` Tauri command (so the frontend
+// can re-read the flag on startup after a phone toggle) and the
+// `dj:auto-dj-changed` event (emitted by the `setAutoDj.view` handler
+// whenever the phone toggles Auto-DJ).
+//
 // CORS is wide-open (`*`) for LAN clients per the design (DD2/DD7).
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use axum::http::Method;
 use tauri::{AppHandle, Emitter, Manager};
@@ -36,6 +41,19 @@ impl SubsonicPort {
 
     async fn get(&self) -> Option<u16> {
         *self.0.lock().await
+    }
+}
+
+/// PR-4: the Auto-DJ flag lives in Tauri's managed state so the
+/// `get_auto_dj_enabled` command can read it. The same `Arc` is shared
+/// with the Subsonic server's `AppState` (via `spawn_subsonic`) so a
+/// `setAutoDj.view` request flips the same flag the frontend reads.
+#[derive(Clone)]
+struct AutoDjFlag(Arc<RwLock<bool>>);
+
+impl AutoDjFlag {
+    fn get(&self) -> bool {
+        *self.0.read().expect("auto_dj flag poisoned")
     }
 }
 
@@ -77,7 +95,7 @@ fn parse_allow_origin(value: &str) -> AllowOrigin {
 
 /// Spawn the Subsonic server on a background tokio task. Logs the chosen
 /// port and emits the `subsonic:ready` event on `app_handle`.
-async fn spawn_subsonic(app_handle: AppHandle) {
+async fn spawn_subsonic(app_handle: AppHandle, auto_dj: Arc<RwLock<bool>>) {
     let cfg = load_or_init();
 
     // PR-3: load (or scan) the music library cache. Done in a blocking
@@ -99,7 +117,20 @@ async fn spawn_subsonic(app_handle: AppHandle) {
         Arc::new(LibraryCache::empty())
     });
 
-    let state = AppState::from_config_with_library(&cfg, library);
+    // PR-4: build AppState with scrobble buffer, auto_dj flag (shared
+    // with the Tauri command), empty cover cache, and the Tauri handle
+    // so handlers can emit `dj:auto-dj-changed` events.
+    let state = AppState {
+        library_root: cfg.library_root.clone(),
+        user: cfg.user.clone(),
+        token_secret: cfg.token_secret.clone(),
+        cors_origin: cfg.cors_origin.clone(),
+        library,
+        scrobble_buffer: subsonic::handlers::scrobble::ScrobbleBuffer::new(),
+        auto_dj_enabled: auto_dj,
+        cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
+        app_handle: Some(app_handle.clone()),
+    };
 
     let (listener, bound_addr) = match bind_with_fallback(cfg.port).await {
         Ok(pair) => pair,
@@ -135,7 +166,7 @@ async fn spawn_subsonic(app_handle: AppHandle) {
         ])
         .allow_headers(tower_http::cors::Any);
 
-    let router = subsonic::build_router((*state).clone())
+    let router = subsonic::build_router(state.clone())
         .layer(cors)
         .layer(tower_http::trace::TraceLayer::new_for_http());
 
@@ -148,18 +179,29 @@ async fn spawn_subsonic(app_handle: AppHandle) {
 pub fn run() {
     init_tracing();
 
+    // PR-4: create the Auto-DJ flag upfront so we can register it with
+    // Tauri BEFORE the server task starts. The same Arc is moved into
+    // spawn_subsonic so a phone `setAutoDj.view` request updates the
+    // same flag the Tauri command reads.
+    let auto_dj = Arc::new(RwLock::new(false));
+
     tauri::Builder::default()
         .manage(SubsonicPort::default())
-        .setup(|app| {
+        .manage(AutoDjFlag(auto_dj.clone()))
+        .setup(move |app| {
             let handle = app.handle().clone();
+            let auto_dj_clone = auto_dj.clone();
             // Spawn the Subsonic server in the background so Tauri setup
             // returns immediately and the WebView can mount.
             tauri::async_runtime::spawn(async move {
-                spawn_subsonic(handle).await;
+                spawn_subsonic(handle, auto_dj_clone).await;
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_subsonic_port])
+        .invoke_handler(tauri::generate_handler![
+            get_subsonic_port,
+            get_auto_dj_enabled
+        ])
         .run(tauri::generate_context!())
         .expect("error while running musica");
 }
@@ -171,10 +213,14 @@ async fn get_subsonic_port(state: tauri::State<'_, SubsonicPort>) -> Result<u16,
     state.get().await.ok_or(())
 }
 
-// Keep `Arc` import live even though we use it through `from_config` so
-// future PRs don't trip over a removed-use warning.
-#[allow(dead_code)]
-fn _arc_marker(_: Arc<()>) {}
+/// Tauri command: report the current Auto-DJ flag. PR-4 frontend calls
+/// this once on startup (mirroring `get_subsonic_port`) to bootstrap
+/// the djStore with the current state. Live updates arrive via the
+/// `dj:auto-dj-changed` event emitted from `setAutoDj.view`.
+#[tauri::command]
+fn get_auto_dj_enabled(state: tauri::State<'_, AutoDjFlag>) -> bool {
+    state.get()
+}
 
 /// Test-only helpers exposed via `#[doc(hidden)]` so the integration
 /// test suite can build a router without going through Tauri. Not part
@@ -182,13 +228,14 @@ fn _arc_marker(_: Arc<()>) {}
 #[doc(hidden)]
 pub mod __test_support {
     use std::path::PathBuf;
-    use std::sync::Arc;
+    use std::sync::{Arc, RwLock};
 
     use axum::http::Method;
     use tower_http::cors::{AllowOrigin, CorsLayer};
 
     use super::subsonic;
     use crate::library::LibraryCache;
+    use subsonic::handlers::scrobble::ScrobbleBuffer;
     use subsonic::AppState;
 
     /// Deterministic test state with an empty library cache.
@@ -199,6 +246,10 @@ pub mod __test_support {
             token_secret: "dev-secret-change-me".to_string(),
             cors_origin: "*".to_string(),
             library: Arc::new(LibraryCache::empty()),
+            scrobble_buffer: ScrobbleBuffer::new(),
+            auto_dj_enabled: Arc::new(RwLock::new(false)),
+            cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
+            app_handle: None,
         }
     }
 
@@ -212,8 +263,17 @@ pub mod __test_support {
             token_secret: "dev-secret-change-me".to_string(),
             cors_origin: "*".to_string(),
             library,
+            scrobble_buffer: ScrobbleBuffer::new(),
+            auto_dj_enabled: Arc::new(RwLock::new(false)),
+            cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
+            app_handle: None,
         }
     }
+
+    /// PR-4: re-export the cached-picture struct so integration tests
+    /// can seed the cover cache without going through the full
+    /// library pipeline.
+    pub use subsonic::state::CachedPicture;
 
     /// Build a router without CORS/trace layers — what the integration
     /// tests use to assert endpoint contract in isolation.

@@ -96,9 +96,10 @@ pub async fn require_auth(
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::sync::Arc;
+    use std::sync::{Arc, RwLock};
 
     use crate::library::LibraryCache;
+    use crate::subsonic::handlers::scrobble::ScrobbleBuffer;
 
     fn make_state() -> AppState {
         AppState {
@@ -107,6 +108,10 @@ mod tests {
             token_secret: "dev-secret-change-me".into(),
             cors_origin: "*".into(),
             library: Arc::new(LibraryCache::empty()),
+            scrobble_buffer: ScrobbleBuffer::new(),
+            auto_dj_enabled: Arc::new(RwLock::new(false)),
+            cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
+            app_handle: None,
         }
     }
 

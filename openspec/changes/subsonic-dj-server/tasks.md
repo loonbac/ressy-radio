@@ -103,15 +103,34 @@ Chain strategy: feature-branch-chain
 - [x] 2.6.5 `cargo build` → debug binary builds clean
 - [x] 2.6.6 Manual smoke: server starts on :4533, all 4 endpoints respond correctly (curl-verified), CORS preflight works
 
-### PR-3 (browse + stream) — TODO
-- [ ] 2.3 getArtist/getAlbum/getMusicDirectory in `library.rs`
-- [ ] 2.4 `stream` (`stream.rs`) with Range (tower-http)
-- [ ] 2.5 Range contract tests (206 + 200)
+### PR-3 (browse + stream) — DONE
+- [x] 3.1.1 Add deps: lofty, walkdir, mime_guess, tokio-util (io), thiserror, tempfile (dev)
+- [x] 3.1.2 Create `src-tauri/src/library/mod.rs` and `library/scan.rs`
+- [x] 3.1.3 Define Track/Album/Artist/LibraryCache in `library/types.rs`
+- [x] 3.1.4 Implement `scan_library(root)` walking .flac/.mp3/.ogg/.opus/.m4a/.wav via lofty
+- [x] 3.1.5 Add `LibraryCache::load_or_scan(root)` with `~/.config/musica/library_cache.json` cache (atomic tmp+rename, 1h staleness, root/file-count invalidation)
+- [x] 3.1.6 Hook `load_or_scan` into `lib.rs` startup; pass as `Arc<LibraryCache>` in `AppState`
+- [x] 3.2.1-3.2.4 Implement `getArtist.view` (full artist detail with album list)
+- [x] 3.3.1-3.3.3 Implement `getAlbum.view` (full album with songs including all Subsonic-required fields)
+- [x] 3.4.1-3.4.3 Implement `getMusicDirectory.view` (root listing of artists/albums/root tracks)
+- [x] 3.5.1-3.5.7 Implement `stream.view` with HTTP Range support (200 full / 206 partial / 416 invalid / 404 unknown)
+- [x] 3.6.1 (W1) Extract `bind_with_fallback` into `net.rs` with injectable bind_fn closure; 5 unit tests
+- [x] 3.6.2 (W2) Add `.fallback(unknown_route_envelope)` to router returning code 70 envelope
+- [x] 3.7.1-3.7.3 Add 14 new integration tests (3 getArtist + 2 getAlbum + 2 getMusicDirectory + 1 fallback + 6 stream); all 20 existing tests still pass
+- [x] 3.8.1 `pnpm test` → 422/422 pass
+- [x] 3.8.2 `pnpm run build` → production bundle succeeds (~406 KB JS / 50 KB CSS)
+- [x] 3.8.3 `cargo check` → 0 warnings, 0 errors
+- [x] 3.8.4 `cargo test` → 60/60 Rust tests pass (36 unit + 24 integration)
+- [x] 3.8.5 `cargo build` → debug binary builds clean (235 MB; +29 MB vs PR-2 for lofty + walkdir + tokio-util + thiserror + mime_guess)
+- [x] 3.8.6 Real-socket smoke test added (`real_socket_smoke_stream_range`) binding `TcpListener` and sending raw HTTP Range request
 
-### PR-4 (artwork + scrobble + setAutoDj) — TODO
-- [ ] 2.6 getCoverArt bridge to `ArtworkService`
-- [ ] 2.7 getSong + idempotent scrobble buffer
-- [ ] 2.8 `setAutoDj` action + CORS (`*`)
+### PR-4 (artwork + scrobble + setAutoDj) — DONE
+- [x] 2.6 `getCoverArt` handler — binary image bytes via `lofty::Picture::data()`, MIME from `Picture::mime_type()`, in-memory `Arc<RwLock<HashMap<String, CachedPicture>>>` cache, 1x1 transparent PNG fallback when no embedded picture is found. `size` query param accepted but ignored (no resizing per design).
+- [x] 2.7 `getSong` handler — single track detail; reuses the song projection from `getAlbum` (id, parent, title, album, artist, track, year, size, contentType, suffix, duration, bitRate, path, coverArt, albumId, artistId, genre). Code 70 on unknown id. Plus `scrobble` handler: in-memory `Arc<Mutex<VecDeque<Scrobble>>>` with FIFO drop at 100, dedup on `(track_id, played_at)` tuple, missing track id logged but accepted (Symfonium sends scrobbles after stream completion).
+- [x] 2.8 `setAutoDj` custom action — DD7 non-Subsonic POST endpoint, Arc-shared `RwLock<bool>` flag with Tauri command `get_auto_dj_enabled`, emits `dj:auto-dj-changed` event on toggle. CORS `*` already in place from PR-2.
+- [x] 2.9 Frontend wiring — `src/main.tsx` listens for `dj:auto-dj-changed`, reads initial state via `invoke('get_auto_dj_enabled')`, both gated by `VITE_ENABLE_AUTO_DJ !== 'false'`.
+- [x] 2.10 Carry-forwards — S2 (open-ended `bytes=N-` + suffix `bytes=-M` Range integration tests) and S3 (no-auth → code 40 per new endpoint) RESOLVED.
+- [x] 2.11 Verification — 422/422 JS + 89/89 Rust (46 unit + 43 integration) pass; `cargo check` 0 warnings; `cargo build` clean (232 MB debug binary); `real_socket_smoke_get_cover_art` + `real_socket_smoke_set_auto_dj_post` added per PR-3 verify recommendation.
 
 ## Phase 3: Library Analysis (PR-5 to PR-7)
 
