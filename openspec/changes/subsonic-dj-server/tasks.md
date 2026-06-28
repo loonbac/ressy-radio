@@ -66,11 +66,49 @@ Chain strategy: feature-branch-chain
 
 ## Phase 2: Subsonic Server (PR-2 to PR-4)
 
-- [ ] 2.1 axum router; ping/getLicense/getMusicFolders/getArtists; token auth
-- [ ] 2.2 Vitest contract tests (4 endpoints)
+### PR-2 (server skeleton + 4 read endpoints) — DONE
+- [x] 2.1.1 Add axum/tokio/tower/tower-http/tracing deps to `src-tauri/Cargo.toml`
+- [x] 2.1.2 Create `src-tauri/src/subsonic/mod.rs` (module decl + re-exports)
+- [x] 2.1.3 Create `src-tauri/src/subsonic/error.rs` (`SubsonicError` enum, codes 0/10/20/30/40/41/50/60/70, envelope helper)
+- [x] 2.1.4 Create `src-tauri/src/subsonic/auth.rs` (md5 token validation, `require_auth` middleware)
+- [x] 2.1.5 Create `src-tauri/src/subsonic/response.rs` (`ok()` / `err()` builders)
+- [x] 2.1.6 Implement `ping` handler (no auth)
+- [x] 2.1.7 Implement `getLicense` handler (no auth)
+- [x] 2.1.8 Create `src-tauri/src/subsonic/router.rs` (`build_router(state)`)
+- [x] 2.2.1 Implement `getMusicFolders` handler (auth)
+- [x] 2.2.2 Define `AppState` in `state.rs` + config loader in `config.rs`
+- [x] 2.2.3 Apply `require_auth` middleware to protected routes (getMusicFolders, getArtists)
+- [x] 2.2.4 Implement `getArtists` handler (placeholder; real FileScanner wire-up in PR-3+)
+- [x] 2.3.1 Add `http-body-util` dev-dep + `__test_support` re-exports
+- [x] 2.3.2 Test `ping` envelope (200, status=ok, version=1.16.1)
+- [x] 2.3.3 Test `getLicense` (200, license.valid=true)
+- [x] 2.3.4 Test `getMusicFolders` with invalid creds → code 40
+- [x] 2.3.5 Test `getMusicFolders` with valid auth → folder.id=1
+- [x] 2.3.6 Test `getArtists` with valid auth → has artists.index[0].name
+- [x] 2.3.7 Test error envelope shape on auth failure (code+message)
+- [x] 2.3.8 Test CORS preflight (`OPTIONS` → 200, `Access-Control-Allow-Origin: *`)
+- [x] 2.4.1 Wire server into `lib.rs` (port 4533 with 4534–4538 fallback)
+- [x] 2.4.2 Initialize `tracing_subscriber` with `RUST_LOG=info` default
+- [x] 2.4.3 Add CORS layer (`AllowOrigin::any()`, GET/POST/OPTIONS)
+- [x] 2.4.4 Add Tauri command `get_subsonic_port()`
+- [x] 2.4.5 Emit `subsonic:ready` event with `{port, url}`
+- [x] 2.5.1 Frontend `main.tsx` calls `invoke('get_subsonic_port')` + logs URL
+- [x] 2.5.2 Frontend listens for `subsonic:ready` event + logs
+- [x] 2.5.3 Create `src/types/subsonic.ts` (`SubsonicServerInfo` interface)
+- [x] 2.5.4 Wrap Tauri calls in `VITE_ENABLE_SUBSONIC !== 'false'` feature flag
+- [x] 2.6.1 `pnpm test` → 422/422 pass
+- [x] 2.6.2 `pnpm run build` → production bundle succeeds (~406 KB JS / 50 KB CSS)
+- [x] 2.6.3 `cargo check` → compiles
+- [x] 2.6.4 `cargo test` → 20/20 Rust tests pass (10 unit + 10 integration)
+- [x] 2.6.5 `cargo build` → debug binary builds clean
+- [x] 2.6.6 Manual smoke: server starts on :4533, all 4 endpoints respond correctly (curl-verified), CORS preflight works
+
+### PR-3 (browse + stream) — TODO
 - [ ] 2.3 getArtist/getAlbum/getMusicDirectory in `library.rs`
 - [ ] 2.4 `stream` (`stream.rs`) with Range (tower-http)
 - [ ] 2.5 Range contract tests (206 + 200)
+
+### PR-4 (artwork + scrobble + setAutoDj) — TODO
 - [ ] 2.6 getCoverArt bridge to `ArtworkService`
 - [ ] 2.7 getSong + idempotent scrobble buffer
 - [ ] 2.8 `setAutoDj` action + CORS (`*`)
