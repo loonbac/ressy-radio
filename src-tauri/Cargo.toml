@@ -26,6 +26,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 md-5 = "0.10.6"
 toml = "0.8"
 dirs = "5"
+lofty = "0.22.2"
+walkdir = "2.5.0"
+mime_guess = "2.0.5"
+tokio-util = { version = "0.7.16", features = ["io"] }
+thiserror = "2.0.18"
 
 [features]
 # this feature is used for production builds or when `devPath` points to the filesystem
@@ -34,3 +39,4 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [dev-dependencies]
 http-body-util = "0.1"
+tempfile = "3.27.0"

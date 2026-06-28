@@ -8,18 +8,19 @@
 //
 // CORS is wide-open (`*`) for LAN clients per the design (DD2/DD7).
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::http::Method;
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing_subscriber::EnvFilter;
 
+mod net;
+pub mod library;
 mod subsonic;
 
+use library::{load_or_scan, LibraryCache};
 use subsonic::config::load_or_init;
 use subsonic::AppState;
 
@@ -51,29 +52,14 @@ fn init_tracing() {
 
 /// Try to bind on `port`; if it's taken, return the next one to try.
 /// Returns None if all ports in [base, base+5] are exhausted.
+///
+/// PR-3 moved the implementation into `net::bind_real_tcp` so the loop
+/// is unit-testable via an injected `bind_fn` (W1 carry-forward). This
+/// wrapper preserves the call-site shape used by PR-2's `spawn_subsonic`.
 async fn bind_with_fallback(
     base: u16,
-) -> Result<(TcpListener, SocketAddr), String> {
-    for offset in 0..=5u16 {
-        let port = base.saturating_add(offset);
-        let addr: SocketAddr = ([0, 0, 0, 0], port).into();
-        match TcpListener::bind(addr).await {
-            Ok(listener) => {
-                let bound = listener.local_addr().map_err(|e| e.to_string())?;
-                return Ok((listener, bound));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-                tracing::warn!("port {} in use, trying {}", port, port + 1);
-                continue;
-            }
-            Err(e) => return Err(format!("bind {} failed: {}", addr, e)),
-        }
-    }
-    Err(format!(
-        "exhausted fallback range {}-{}, all ports in use",
-        base,
-        base.saturating_add(5)
-    ))
+) -> Result<(tokio::net::TcpListener, std::net::SocketAddr), String> {
+    net::bind_real_tcp(base).await
 }
 
 /// Map a config string to a tower-http `AllowOrigin`. `"*"` becomes
@@ -93,7 +79,27 @@ fn parse_allow_origin(value: &str) -> AllowOrigin {
 /// port and emits the `subsonic:ready` event on `app_handle`.
 async fn spawn_subsonic(app_handle: AppHandle) {
     let cfg = load_or_init();
-    let state = AppState::from_config(&cfg);
+
+    // PR-3: load (or scan) the music library cache. Done in a blocking
+    // task so the async runtime can keep serving the Tauri setup phase.
+    let library_root = cfg.library_root.clone();
+    let library: Arc<LibraryCache> = tokio::task::spawn_blocking(move || {
+        let cache = load_or_scan(&library_root);
+        tracing::info!(
+            "library scanned: {} tracks / {} albums / {} artists",
+            cache.tracks.len(),
+            cache.albums.len(),
+            cache.artists.len()
+        );
+        Arc::new(cache)
+    })
+    .await
+    .unwrap_or_else(|e| {
+        tracing::error!("library scan task panicked: {}", e);
+        Arc::new(LibraryCache::empty())
+    });
+
+    let state = AppState::from_config_with_library(&cfg, library);
 
     let (listener, bound_addr) = match bind_with_fallback(cfg.port).await {
         Ok(pair) => pair,
@@ -176,20 +182,36 @@ fn _arc_marker(_: Arc<()>) {}
 #[doc(hidden)]
 pub mod __test_support {
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use axum::http::Method;
     use tower_http::cors::{AllowOrigin, CorsLayer};
 
     use super::subsonic;
+    use crate::library::LibraryCache;
     use subsonic::AppState;
 
-    /// Deterministic test state.
+    /// Deterministic test state with an empty library cache.
     pub fn test_state() -> AppState {
         AppState {
             library_root: PathBuf::from("/tmp/musica-test-library"),
             user: "musica".to_string(),
             token_secret: "dev-secret-change-me".to_string(),
             cors_origin: "*".to_string(),
+            library: Arc::new(LibraryCache::empty()),
+        }
+    }
+
+    /// Deterministic test state with a caller-supplied library cache.
+    /// Use this from integration tests that need a populated library
+    /// (e.g. stream/getArtist/getAlbum/getMusicDirectory).
+    pub fn test_state_with_library(library: Arc<LibraryCache>) -> AppState {
+        AppState {
+            library_root: PathBuf::from("/tmp/musica-test-library"),
+            user: "musica".to_string(),
+            token_secret: "dev-secret-change-me".to_string(),
+            cors_origin: "*".to_string(),
+            library,
         }
     }
 
