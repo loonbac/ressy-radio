@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { SubsonicServerInfo } from '../types/subsonic';
+import type { CamelotCode } from '../services/analysis/camelot';
 
 // ---------------------------------------------------------------------------
 // Auto-DJ domain state — orthogonal to player/queue/library stores.
@@ -39,15 +40,46 @@ export interface AnalysisProgress {
  *  callers can merge in a single value at a time. */
 export type DjAnalysisProgressPatch = Partial<AnalysisProgress>;
 
+/**
+ * One entry in `analysisByPath`. The path key is the same value the Rust
+ * analysis queue uses (`track_path`), so the Tauri `analysis:updated`
+ * event payload can be merged verbatim once the `path → trackId`
+ * projection is done at the bootstrap boundary.
+ *
+ * `camelot` is the *normalised* code (`8A`, `3B`, …); the raw `key`
+ * (`Am`, `C#`, …) is kept alongside because some UI surfaces (the
+ * `AnalysisStatus` panel) want to display the musical key as well.
+ */
+export interface AnalyzedTrackRecord {
+  /** Analysed BPM (beats per minute). */
+  bpm: number;
+  /** Raw essentia key, sharp or flat spelling. Display only. */
+  key: string;
+  /** Camelot code (e.g. `8A`, `3B`). */
+  camelot: CamelotCode;
+  /** Epoch milliseconds when this row was last updated. */
+  analyzedAt: number;
+}
+
 export interface DjState {
   isAutoDjEnabled: boolean;
   crossfadeDurationSec: number;
   analysisProgress: AnalysisProgress;
+  /** Per-track analysis results, keyed by track path. Populated by
+   *  `recordAnalysis`; read by `AutoDjEngine` callers. */
+  analysisByPath: Record<string, AnalyzedTrackRecord>;
   serverInfo: SubsonicServerInfo | null;
   setAutoDj: (enabled: boolean) => void;
   setCrossfadeDuration: (sec: number) => void;
   setServerInfo: (info: SubsonicServerInfo | null) => void;
   updateAnalysisProgress: (delta: DjAnalysisProgressPatch) => void;
+  /** Merge one Tauri `analysis:updated` payload into `analysisByPath`. */
+  recordAnalysis: (path: string, record: AnalyzedTrackRecord) => void;
+  /** Drop a single analysis row (used when a track is removed from
+   *  the library and we want to keep the map tidy). */
+  forgetAnalysis: (path: string) => void;
+  /** Drop every analysis row. Used on full library reset. */
+  clearAnalysis: () => void;
 }
 
 /** Clamp a number to the inclusive [min, max] range, returning the floor on NaN. */
@@ -79,6 +111,7 @@ export const useDjStore = create<DjState>()((set) => ({
   isAutoDjEnabled: false,
   crossfadeDurationSec: DEFAULT_CROSSFADE_SEC,
   analysisProgress: { ...EMPTY_PROGRESS },
+  analysisByPath: {},
   serverInfo: null,
 
   setAutoDj(enabled) {
@@ -104,5 +137,42 @@ export const useDjStore = create<DjState>()((set) => ({
     set((prev) => ({
       analysisProgress: { ...prev.analysisProgress, ...delta },
     }));
+  },
+
+  recordAnalysis(path, record) {
+    set((prev) => {
+      const existing = prev.analysisByPath[path];
+      // Short-circuit if structurally identical — preserves the
+      // `analysisByPath` object reference so consumers that depend on
+      // referential equality don't re-render.
+      if (
+        existing !== undefined &&
+        existing.bpm === record.bpm &&
+        existing.key === record.key &&
+        existing.camelot === record.camelot &&
+        existing.analyzedAt === record.analyzedAt
+      ) {
+        return prev;
+      }
+      return {
+        analysisByPath: { ...prev.analysisByPath, [path]: record },
+      };
+    });
+  },
+
+  forgetAnalysis(path) {
+    set((prev) => {
+      if (prev.analysisByPath[path] === undefined) return prev;
+      const next = { ...prev.analysisByPath };
+      delete next[path];
+      return { analysisByPath: next };
+    });
+  },
+
+  clearAnalysis() {
+    set((prev) => {
+      if (Object.keys(prev.analysisByPath).length === 0) return prev;
+      return { analysisByPath: {} };
+    });
   },
 }));
