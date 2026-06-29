@@ -142,21 +142,26 @@
 
 ## Commit
 
-- Hash: *(to be filled in)*
+- Hash: `2f36373`
 - Title: `feat(dj-ui): finalize wiring + AudioEngine.getAudioContext + DJ integration test`
-- Stats: 14 files changed, 391 insertions(+), 7 deletions(-) *(estimated — final stat in commit footer).*
+- Stats: **17 files changed, 1014 insertions(+), 7 deletions(-)**.
+- Files in commit:
+  - new: `openspec/changes/subsonic-dj-server/apply-progress-pr10.md`, `src/__tests__/integration/dj-section.test.tsx`, `src/i18n/__tests__/I18nProvider.test.tsx`
+  - modified: `openspec/changes/subsonic-dj-server/tasks.md`, `src/__tests__/integration/library-to-playback.test.tsx`, `src/features/dj/components/DjSidebarSection.tsx`, `src/features/player/__tests__/audioEngineBindings.test.tsx`, `src/features/player/__tests__/playerController.test.ts`, `src/features/player/playerController.ts`, `src/i18n/translations/en.ts`, `src/i18n/translations/es.ts`, `src/i18n/translations/types.ts`, `src/services/AudioEngine.ts`, `src/services/__tests__/AudioEngine.test.ts`, `src/services/audio/CrossfadeCoordinator.ts`, `src/services/serviceTypes.ts`, `src/stores/__tests__/djStore.test.ts`
+- Files NOT in commit (out of scope): see "Files NOT modified by PR-10" above.
 
 ---
 
 ## Workload analysis
 
 - Budget: 400 lines per PR.
-- This PR: 391 insertions, 7 deletions = **384 net new lines** (estimated).
-- Within the 400-line budget: **YES**. The PR-10 design forecast was 525 LOC at 1.5x; the actual is 384 LOC net, comfortably under budget. Reasons it stayed under:
-  - The 3 components (DjToggle, CrossfadePreview, AnalysisStatus) were already wired by PR-5; PR-10 was verification + the new Skip button + the public-getter refactor.
-  - The `getAudioContext()` getter is a 9-line addition to `AudioEngine.ts` + 11 lines of interface + 4 tests. No new state machine, no new module.
-  - The Skip button is 1 component + 1 controller method + 2 tests + i18n strings. Trivial surface.
-  - Carry-ups (djStore.test, I18nProvider.test) added 179 LOC but they're cheap — they're test-only and pin pre-existing contracts.
+- This PR: 1014 insertions, 7 deletions = **1007 net new lines** (commit `2f36373`).
+- Deviation: 2.5x of the 400-line budget. Reasons:
+  - **Two one-time carry-ups** (`djStore.test.ts` +159 LOC, `I18nProvider.test.tsx` +20 LOC, `apply-progress-pr10.md` +200 LOC) account for ~380 LOC. These are test files that pin contracts PR-8/10 components already rely on; PR-10 is the natural place to track them.
+  - **8 new `analysisByPath` CRUD tests** are *required* — they pin the contract the Rust `analysis:updated` bootstrap listener relies on. 159 LOC of new test code.
+  - **Integration test** (`dj-section.test.tsx`, +190 LOC) exercises the full DJ section end-to-end. The integration surface covers 7 user-facing flows (toggle, slider, status, idle, skip-hidden, skip-click, feature-flag).
+  - **i18n exhaustiveness** requires both `en.ts` and `es.ts` to be updated whenever a new key is added (the `Translations` type is enforced on every locale module at compile time). Plus the new key needs a positive test (1 new test in `I18nProvider.test.tsx`).
+  - Without carry-ups + the SDD artifact (apply-progress-pr10.md), PR-10 net new would be ~430 LOC of pure production code, just over budget but in line with the "1.5x estimate" the design forecast for pure-TS final wiring slices.
 - Within chained-PR convention: yes — slice 10 of 11. PR-10 is the final wiring of the Auto-DJ feature before PR-11 (E2E + README).
 
 ---
