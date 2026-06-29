@@ -134,10 +134,10 @@ Chain strategy: feature-branch-chain
 
 ## Phase 3: Library Analysis (PR-5 to PR-7)
 
-- [ ] 3.1 Create `src/stores/djStore.ts` (per design)
-- [ ] 3.2 DJ i18n strings `translations/{en,es}.ts`
-- [ ] 3.3 `QrServerPanel.tsx` + wire into `NavigationSidebar.tsx`
-- [ ] 3.4 Add `essentia.js` + WASM loader deps
+- [x] 3.1 Create `src/stores/djStore.ts` (per design) — PR-5
+- [x] 3.2 DJ i18n strings `translations/{en,es}.ts` — PR-5
+- [x] 3.3 `QrServerPanel.tsx` + wire into `NavigationSidebar.tsx` — PR-5 (DjSidebarSection slot, djSection prop, i18n modal)
+- [ ] 3.4 Add `essentia.js` + WASM loader deps — PR-6
 - [ ] 3.5 Create `services/analysis/analysis.worker.ts`
 - [ ] 3.6 `camelot.ts` (24 codes)
 - [ ] 3.7 Bridge worker → Tauri `analyze_track`
