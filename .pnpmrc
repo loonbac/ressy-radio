@@ -1,0 +1,5 @@
+# pnpm-specific overrides. .npmrc above is for npm-compatible tooling;
+# settings here are honored only by pnpm itself.
+strict-peer-dependencies=false
+auto-install-peers=true
+shamefully-hoist=false
