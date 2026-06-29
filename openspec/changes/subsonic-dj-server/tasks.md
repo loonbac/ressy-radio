@@ -137,13 +137,13 @@ Chain strategy: feature-branch-chain
 - [x] 3.1 Create `src/stores/djStore.ts` (per design) — PR-5
 - [x] 3.2 DJ i18n strings `translations/{en,es}.ts` — PR-5
 - [x] 3.3 `QrServerPanel.tsx` + wire into `NavigationSidebar.tsx` — PR-5 (DjSidebarSection slot, djSection prop, i18n modal)
-- [ ] 3.4 Add `essentia.js` + WASM loader deps — PR-6
-- [ ] 3.5 Create `services/analysis/analysis.worker.ts`
-- [ ] 3.6 `camelot.ts` (24 codes)
-- [ ] 3.7 Bridge worker → Tauri `analyze_track`
-- [ ] 3.8 `rusqlite` schema (bpm, key, camelot, ts)
-- [ ] 3.9 Background queue Rust (recency, ≥10/min)
-- [ ] 3.10 Hook FileScanner new-track → enqueue
+- [x] 3.4 Add `essentia.js` + WASM loader deps — PR-6 (`essentia.js@^0.1.3`, `vite-plugin-wasm@^3.6.0`, `vite-plugin-top-level-await@^1.6.0`; `services/analysis/loader.ts` caches the singleton WASM module)
+- [x] 3.5 Create `services/analysis/worker.ts` — PR-6 (testable `runAnalysis` core + Web-Worker message loop with FIFO serialization; pluggable fetchBytes/decode/extract hooks for fast/OOM-free unit tests)
+- [x] 3.6 `camelot.ts` (24 codes) — PR-6 (`keyToCamelot`, `compatibility`, `camelotToDisplay`, `parseCamelot`, enharmonic aliases, ±1 mod-12 adjacency; 26 unit tests covering all 24 wheel entries)
+- [x] 3.7 Bridge worker → Tauri `analyze_track` — PR-6 (`src-tauri/src/analysis/mod.rs` defines the `AnalysisResult` enum + `analyze_track` stub; registered in `lib.rs` `invoke_handler!`; 2 Rust unit tests pin the contract)
+- [ ] 3.8 `rusqlite` schema (bpm, key, camelot, ts) — PR-7
+- [ ] 3.9 Background queue Rust (recency, ≥10/min) — PR-7
+- [ ] 3.10 Hook FileScanner new-track → enqueue — PR-7
 
 ## Phase 4: Auto-DJ Engine + Crossfade (PR-8 to PR-10)
 

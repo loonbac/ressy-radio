@@ -1,6 +1,8 @@
 /// <reference types="vitest" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import wasm from 'vite-plugin-wasm';
+import topLevelAwait from 'vite-plugin-top-level-await';
 
 // Tauri-aware Vite config.
 // - clearScreen: false keeps Cargo's build output visible during `tauri dev`.
@@ -8,8 +10,13 @@ import react from '@vitejs/plugin-react';
 // - server.strictPort + host='localhost' prevent the dev server from drifting
 //   to a different port (which would break tauri.conf.json devUrl) or
 //   binding to LAN (Subsonic traffic flows through Tauri on :4533, not Vite).
+//
+// PR-6: register `vite-plugin-wasm` + `vite-plugin-top-level-await` so the
+// essentia.js WASM worker can ship its .wasm binary and use top-level
+// `await` in module workers. The order is reactive (react plugin last) but
+// WASM support must come first so file:// imports of .wasm resolve.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [wasm(), topLevelAwait(), react()],
   clearScreen: false,
   envPrefix: ['VITE_', 'TAURI_'],
   server: {
@@ -22,6 +29,13 @@ export default defineConfig({
   },
   optimizeDeps: {
     include: ['music-metadata', 'zustand'],
+    // PR-6: essentia.js' entry resolves to a chain of dynamic imports; let
+    // Vite pre-bundle so the dev server starts the WASM init immediately.
+    exclude: ['essentia.js'],
+  },
+  worker: {
+    format: 'es',
+    plugins: () => [wasm(), topLevelAwait()],
   },
   test: {
     environment: 'jsdom',
