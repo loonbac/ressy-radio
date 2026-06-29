@@ -147,9 +147,9 @@ Chain strategy: feature-branch-chain
 
 ## Phase 4: Auto-DJ Engine + Crossfade (PR-8 to PR-10)
 
-- [ ] 4.1 `Camelot.compatibility` + `BpmFilter` scoring
-- [ ] 4.2 `AutoDjEngine.selectNext` + fallback
-- [ ] 4.3 Unit tests all scoring branches
+- [x] 4.1 `Camelot.compatibility` + `BpmFilter` scoring — PR-8 (`services/autoDj/bpmFilter.ts` with `delta`/`passes`/`isPreferred`, `services/autoDj/camelotScorer.ts` wrapping PR-6 `compatibility` into `score`/`isCompatible`/`verdict`)
+- [x] 4.2 `AutoDjEngine.selectNext` + fallback — PR-8 (`services/autoDj/engine.ts`: eligible filter → score → compatible set → `pickTop` → `fallbackPick` over `fallbackLookahead` window; `nextFromAutoDj` wired into `queueStore`)
+- [x] 4.3 Unit tests all scoring branches — PR-8 (17 `bpmFilter` + 9 `camelotScorer` + 33 `engine` = 59 new tests; +2 `queueStore.nextFromAutoDj`; +0 `djStore` — the existing 20 tests cover the `analysisByPath` merge)
 - [ ] 4.4 `AudioEngine.ts` emit `trackending`
 - [ ] 4.5 `CrossfadeCoordinator.ts` 2 sources + GainNode
 - [ ] 4.6 3-band EQ swap (BiquadFilter) last 4s
