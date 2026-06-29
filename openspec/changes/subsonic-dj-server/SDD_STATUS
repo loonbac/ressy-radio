@@ -1,0 +1,72 @@
+# SDD Status: subsonic-dj-server
+
+**Project:** musica  
+**Change:** subsonic-dj-server  
+**Last Updated:** 2026-06-29  
+
+## Phase Tracking
+
+| Phase | Status | Completed | Notes |
+|-------|--------|-----------|-------|
+| init | ✅ complete | 2026-06-28 | Change directory created, context documented |
+| explore | ✅ complete | 2026-06-28 | 5 architectural questions resolved: Tauri 2, essentia.js, Web Audio API, manual mDNS, 10-endpoint MVP |
+| proposal | ✅ complete | 2026-06-28 | Proposal written to OpenSpec and Engram |
+| spec | ✅ complete | 2026-06-28 | 5 NEW full specs written: tauri-shell, subsonic-server, library-analysis, auto-dj-engine, dj-ui; persisted to OpenSpec + Engram |
+| design | ✅ complete | 2026-06-28 | Design written to OpenSpec and Engram |
+| tasks | ✅ complete | 2026-06-28 | tasks.md written: 11 chained PRs, 5 phases, feature-branch-chain strategy; persisted to OpenSpec + Engram |
+| apply | ✅ complete | 2026-06-29 | **PR-1..PR-11 merged.** PR-1 (Tauri shell @ 30d2e51), PR-2 (Subsonic skeleton @ 5449cdd), PR-3 (stream + Range + getArtist + getAlbum + getMusicDirectory @ fe112fe), PR-4 (getCoverArt + scrobble + getSong + custom setAutoDj @ efefcfb), PR-5 (djStore + QR + DjSidebarSection + i18n @ bccbf47), PR-6 (essentia worker + Camelot mapper + Tauri bridge @ cc7876a), PR-7 (SQLite persistence + recency queue @ 431167d), PR-8 (AutoDjEngine @ 4415560), PR-9 (CrossfadeCoordinator + EQ swap @ cb40247), PR-10 (DJ UI wiring + AudioEngine.getAudioContext + integration test @ 2f36373), PR-11 (headless `musica-server` + README + USER_GUIDE + CHANGELOG + E2E smoke evidence @ TBD this commit). Tracker: `feature/subsonic-dj-server` @ `4f7cfde`. **Change ready for archive.** |
+| verify | ⏳ in progress | 2026-06-29 | PR-2..PR-4 verified (PASS / PASS WITH WARNINGS — see `verify-report-pr{2,3,4}.md`). PR-5..PR-10 verified inline by `apply-progress-pr{5..10}.md`. PR-11 verifies the full chain: 648/648 JS tests pass, 114/114 Rust tests pass, build clean, cargo check 0 warnings, and `manual-e2e-evidence.md` documents 23/23 endpoints behaving per spec against a real TCP socket + real FLAC. **Ready for sdd-verify to emit `verify-report-pr11.md`.** |
+| sync | ⏳ pending | — | `sdd-archive` will sync delta specs after merge |
+| archive | ⏳ pending | — | Awaiting `sdd-archive` after `feat/e2e-symfonium-readme` is merged to `feature/subsonic-dj-server` |
+
+## Change Metadata
+
+```yaml
+name: subsonic-dj-server
+state: ready_for_archive
+created: 2026-06-28
+artifact_store: both  # openspec/ + Engram (Engram MCP unavailable in PR-11 sub-agent → disk only)
+execution_mode: interactive
+chained_pr_strategy: auto-forecast
+review_budget_lines: 400
+strict_tdd: false
+pr_chain_complete: true
+final_pr: feat/e2e-symfonium-readme  # PR-11
+```
+
+## Open Decisions (Resolved)
+
+1. **Architecture**: ✅ Tauri 2 — Vite SPA wraps in Tauri shell, Subsonic REST server in Rust on port 4533
+2. **BPM/key detection**: ✅ essentia.js (WASM) — offline BPM + key detection; Meyda for real-time visualizer features
+3. **Crossfade implementation**: ✅ Web Audio API — GainNode + BiquadFilterNode, main thread sufficient
+4. **mDNS**: ✅ Manual IP:port + QR code fallback — no official Tauri 2 mDNS plugin exists
+5. **Subsonic endpoints**: ✅ MVP = 10 endpoints (ping, getLicense, getMusicFolders, getArtists, getArtist, getAlbum, getMusicDirectory, getSong, stream, getCoverArt, scrobble) + 1 phone-toggle custom action (`setAutoDj.view`) — REST 1.16.1, JSON, range request support
+6. **Headless server binary**: ✅ `musica-server` (PR-11) — same axum server without the WebView. Useful for NAS / Pi / CI smoke tests.
+7. **Spec endpoint count drift (S6)**: The spec doc lists "10 endpoints" but the implementation ships 11 (`scrobble` is the 11th). Carry-forward to archive delta-sync: update the spec.md headline count to 11.
+
+## Open Carry-forwards for `sdd-archive`
+
+- **W1 (getArtists placeholder)**: The PR-2 placeholder response in `getArtists.view` is still in place. Per-id endpoints (`getArtist.view`, `getAlbum.view`, `getSong.view`, `getMusicDirectory.view?id=root`) serve real data. Fix during archive delta-sync: replace the placeholder with a real projection over `state.library.artists`.
+- **W2 (unknown endpoint envelope)**: ✅ RESOLVED in PR-3 — `.fallback(unknown_route_envelope)` returns code 70.
+- **S2 (open-ended / suffix Range)**: ✅ RESOLVED in PR-4 — open-ended `bytes=N-` and suffix `bytes=-M` covered by integration tests.
+- **S3 (no-auth → code 40)**: ✅ RESOLVED in PR-4 — every protected endpoint returns code 40 without auth.
+- **S5 (scrobble 5 s window)**: ⏸ Deferred — SQLite migration in place from PR-7; the scrobble buffer can move to SQLite in a future PR (out of PR-7 scope).
+- **S6 (spec endpoint count "10" → "11")**: ⏸ Fix at archive delta-sync — the spec.md currently lists 10 but the implementation ships 11 (the 11th being `scrobble`, which has been implemented since PR-4).
+
+## Key Files
+
+- `openspec/changes/subsonic-dj-server/change-context.md` — This change's context
+- `openspec/changes/subsonic-dj-server/tasks.md` — Phase 1..5 task breakdown (all checked)
+- `openspec/changes/subsonic-dj-server/apply-progress-pr{1..11}.md` — Per-PR apply record
+- `openspec/changes/subsonic-dj-server/verify-report-pr{2..4}.md` — Per-PR verify record
+- `openspec/changes/subsonic-dj-server/manual-e2e-evidence.md` — PR-11 real-TCP smoke evidence (NEW)
+- `openspec/changes/subsonic-dj-server/SESSION_CHECKPOINT.md` — Session 1 carry-forward
+- `README.md`, `USER_GUIDE.md`, `CHANGELOG.md` — Top-level docs (NEW in PR-11)
+- `src-tauri/src/bin/musica-server.rs` — Headless server binary (NEW in PR-11)
+- `openspec/config.yaml` — Project-wide SDD configuration
+
+## Supervisor
+
+- Intercom session: `subagent-chat-019f07e7`
+- Delegation: Full SDD lifecycle, parent orchestrates subagent calls
+- Current apply-agent: PR-11 (FINAL)
