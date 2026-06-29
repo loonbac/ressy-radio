@@ -24,7 +24,11 @@ use tracing_subscriber::EnvFilter;
 mod net;
 pub mod library;
 mod subsonic;
+// PR-6: analysis bridge module. Hosts the `analyze_track` Tauri command stub.
+// PR-7 will replace the body with the SQLite-backed background queue.
+pub mod analysis;
 
+use analysis::analyze_track;
 use library::{load_or_scan, LibraryCache};
 use subsonic::config::load_or_init;
 use subsonic::AppState;
@@ -200,7 +204,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_subsonic_port,
-            get_auto_dj_enabled
+            get_auto_dj_enabled,
+            analyze_track
         ])
         .run(tauri::generate_context!())
         .expect("error while running musica");
