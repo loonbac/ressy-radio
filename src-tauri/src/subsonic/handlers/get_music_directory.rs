@@ -29,6 +29,16 @@ use crate::subsonic::state::AppState;
 
 const ROOT_FOLDER_ID: &str = "root";
 
+/// Returns true if the given id refers to the root library folder.
+///
+/// Subsonic clients probe `getMusicDirectory` with whatever id `getMusicFolders`
+/// returned (an integer like `1`), but the literal string `"root"` is also
+/// commonly used. We accept both — and any integer — as the root folder so
+/// real clients don't hit a code-70 dead end on the first request.
+fn is_root_folder_id(id: &str) -> bool {
+    id == ROOT_FOLDER_ID || id.parse::<u32>().is_ok()
+}
+
 #[derive(Debug, Deserialize)]
 pub struct GetMusicDirectoryParams {
     pub id: Option<String>,
@@ -44,7 +54,7 @@ pub async fn get_music_directory(
         _ => return err(&SubsonicError::missing_parameter("id")),
     };
 
-    if id != ROOT_FOLDER_ID {
+    if !is_root_folder_id(id) {
         return err(&SubsonicError::data_not_found("directory"));
     }
 

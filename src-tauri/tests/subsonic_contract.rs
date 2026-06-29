@@ -161,7 +161,12 @@ async fn get_music_folders_with_valid_auth_returns_folder() {
 
 #[tokio::test]
 async fn get_artists_with_valid_auth_returns_index() {
-    let state = test_state();
+    // PR-12: use a populated library so the handler has real data to project.
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
     let app = build_test_router(state.clone());
 
     let qs = auth_query(&state.user, &state.token_secret, "salt-2");
@@ -1573,4 +1578,221 @@ async fn real_socket_smoke_set_auto_dj_post() {
         *state.auto_dj_enabled.read().unwrap(),
         "flag should be true after POST setAutoDj"
     );
+}
+
+// =============================================================================
+// PR-12 regression tests for getArtists + getMusicDirectory.
+// Live smoke testing (see SESSION_CHECKPOINT PR-12) revealed:
+//   - getArtists used to return a placeholder "Sample Artist" regardless of the
+//     real LibraryCache contents — clients never saw actual library artists.
+//   - getMusicDirectory used to accept only the literal string "root", so any
+//     client probing with the integer id returned by getMusicFolders hit
+//     code-70 "directory not found".
+// These tests pin both behaviours against a populated LibraryCache.
+// =============================================================================
+
+#[tokio::test]
+async fn get_artists_with_real_library_returns_actual_artists_not_placeholder() {
+    // PR-12 regression: a populated LibraryCache must surface in getArtists.
+    // Previously the handler returned a hardcoded "Sample Artist".
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-pr12-1");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getArtists.view?{}", qs))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+
+    let index = body["subsonic-response"]["artists"]["index"]
+        .as_array()
+        .expect("index array");
+
+    // Collect every artist name across the index groups.
+    let mut names: Vec<String> = Vec::new();
+    for group in index {
+        for artist in group["artist"].as_array().unwrap() {
+            names.push(artist["name"].as_str().unwrap().to_string());
+        }
+    }
+
+    // fixture_library seeds Pink Floyd + Miles Davis. The placeholder
+    // "Sample Artist" must NOT appear.
+    assert!(
+        names.iter().any(|n| n == "Pink Floyd"),
+        "Pink Floyd missing from getArtists: {:?}",
+        names
+    );
+    assert!(
+        names.iter().any(|n| n == "Miles Davis"),
+        "Miles Davis missing from getArtists: {:?}",
+        names
+    );
+    assert!(
+        !names.iter().any(|n| n == "Sample Artist"),
+        "Placeholder 'Sample Artist' still present in getArtists: {:?}",
+        names
+    );
+}
+
+#[tokio::test]
+async fn get_artists_groups_artists_by_letter() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-pr12-2");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getArtists.view?{}", qs))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    let index = body["subsonic-response"]["artists"]["index"]
+        .as_array()
+        .unwrap();
+    // Index groups are keyed by first letter: "M" -> Miles Davis, "P" -> Pink Floyd.
+    let letters: Vec<String> = index
+        .iter()
+        .map(|g| g["name"].as_str().unwrap().to_string())
+        .collect();
+    assert!(letters.contains(&"M".to_string()), "letters={:?}", letters);
+    assert!(letters.contains(&"P".to_string()), "letters={:?}", letters);
+}
+
+#[tokio::test]
+async fn get_artists_reports_album_count_per_artist() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-pr12-3");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getArtists.view?{}", qs))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+
+    let index = body["subsonic-response"]["artists"]["index"]
+        .as_array()
+        .unwrap();
+    let mut found_pf = false;
+    for group in index {
+        for artist in group["artist"].as_array().unwrap() {
+            if artist["name"].as_str() == Some("Pink Floyd") {
+                assert_eq!(
+                    artist["albumCount"].as_u64().unwrap(),
+                    1,
+                    "Pink Floyd should have 1 album in fixture_library"
+                );
+                found_pf = true;
+            }
+        }
+    }
+    assert!(found_pf, "Pink Floyd not found");
+}
+
+#[tokio::test]
+async fn get_music_directory_accepts_integer_id_1() {
+    // PR-12 regression: clients probe with the integer id that
+    // getMusicFolders returned (1), not the literal "root".
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-pr12-4");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getMusicDirectory.view?id=1&{}", qs))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(
+        body["subsonic-response"]["status"], "ok",
+        "expected ok, got: {}",
+        body
+    );
+    let children = body["subsonic-response"]["directory"]["child"]
+        .as_array()
+        .expect("directory.child array");
+    assert!(
+        !children.is_empty(),
+        "getMusicDirectory?id=1 must return at least one child"
+    );
+}
+
+#[tokio::test]
+async fn get_music_directory_still_accepts_literal_root_id() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-pr12-5");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/rest/getMusicDirectory.view?id=root&{}", qs))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+}
+
+#[tokio::test]
+async fn get_music_directory_returns_code_70_for_unknown_alphabetic_id() {
+    // Non-root, non-integer ids must still produce code-70.
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let stream_path = tmp.path().to_path_buf();
+    let stream_id = LibraryCache::track_id(&stream_path);
+    let lib = fixture_library(&stream_id, &stream_path);
+    let state = test_state_with_library(lib);
+    let app = build_test_router(state.clone());
+
+    let qs = auth_query(&state.user, &state.token_secret, "salt-pr12-6");
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!(
+            "/rest/getMusicDirectory.view?id=ar-something&{}",
+            qs
+        ))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["subsonic-response"]["status"], "failed");
+    assert_eq!(body["subsonic-response"]["error"]["code"], 70);
 }
