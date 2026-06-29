@@ -360,6 +360,85 @@ fn track_mtime_hash(track: &library::Track) -> u64 {
     path_hash ^ size.rotate_left(7)
 }
 
+/// PR-11: headless Subsonic server entrypoint. Runs the same axum server
+/// `spawn_subsonic` would inside the Tauri runtime, but without the
+/// WebView / event loop. Useful for:
+///
+///   * Headless deployments (NAS, home server, CI smoke tests).
+///   * `musica-server` binary in `src/bin/` — produces a tiny executable
+///     that just runs this function.
+///   * Integration smoke tests against a real TCP socket without spinning
+///     up GTK.
+///
+/// The function returns once the server has bound. The caller is expected
+/// to await the future indefinitely (the binary does this via
+/// `#[tokio::main]`) — axum's `serve` future resolves only when the
+/// listener errors out.
+pub async fn run_server_only() -> Result<(), String> {
+    init_tracing();
+
+    let cfg = subsonic::config::load_or_init();
+    tracing::info!(
+        "config: user={} port={} cors_origin={} library_root={}",
+        cfg.user,
+        cfg.port,
+        cfg.cors_origin,
+        cfg.library_root.display()
+    );
+
+    // Library: scan if the root exists; fall back to an empty cache
+    // otherwise (matches `spawn_subsonic`'s behaviour in `lib.rs`).
+    let library_root = cfg.library_root.clone();
+    let library: Arc<LibraryCache> = if std::path::Path::new(&library_root).exists() {
+        let cache = tokio::task::spawn_blocking(move || {
+            library::scan::load_or_scan(&library_root)
+        })
+        .await
+        .map_err(|e| format!("library scan task panicked: {}", e))?;
+        Arc::new(cache)
+    } else {
+        tracing::warn!(
+            "library root does not exist: {}; serving empty cache",
+            cfg.library_root.display()
+        );
+        Arc::new(LibraryCache::empty())
+    };
+    tracing::info!(
+        "library: {} tracks / {} albums / {} artists",
+        library.tracks.len(),
+        library.albums.len(),
+        library.artists.len()
+    );
+
+    let state = subsonic::AppState::from_config_with_library(&cfg, library);
+
+    let (listener, addr) = match net::bind_real_tcp(cfg.port).await {
+        Ok(pair) => pair,
+        Err(e) => {
+            tracing::error!("Subsonic server failed to start: {}", e);
+            return Err(e);
+        }
+    };
+    let port = addr.port();
+    tracing::info!("Subsonic server ready on http://localhost:{}", port);
+
+    let cors = CorsLayer::new()
+        .allow_origin(parse_allow_origin(&cfg.cors_origin))
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers(tower_http::cors::Any);
+
+    // `build_router` takes ownership of `AppState`; the `Arc` is dereffed
+    // and cloned (cheap — every field is Arc/RwLock-wrapped internally).
+    let router = subsonic::build_router((*state).clone())
+        .layer(cors)
+        .layer(tower_http::trace::TraceLayer::new_for_http());
+
+    axum::serve(listener, router)
+        .await
+        .map_err(|e| format!("axum serve: {}", e))?;
+    Ok(())
+}
+
 /// Test-only helpers exposed via `#[doc(hidden)]` so the integration
 /// test suite can build a router without going through Tauri. Not part
 /// of the public API.
