@@ -28,6 +28,14 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
     passWithNoTests: true,
+    // Cap parallelism so the jsdom workers don't exhaust RAM. With 1 fork per
+    // CPU core (the default) the suite spawned ~11 node processes, each loading
+    // jsdom, which triggered the kernel OOM killer and froze the desktop
+    // (it killed dbus/pipewire). 4 forks keeps tests fast without OOM.
+    pool: 'forks',
+    poolOptions: {
+      forks: { maxForks: 4, minForks: 1 },
+    },
     // jsdom does not expose `localStorage` for opaque origins; provide an
     // explicit URL so the storage object is wired up. Tests that need it
     // (e.g. i18n locale persistence) can use it without per-test stubs.
