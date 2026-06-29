@@ -141,9 +141,9 @@ Chain strategy: feature-branch-chain
 - [x] 3.5 Create `services/analysis/worker.ts` — PR-6 (testable `runAnalysis` core + Web-Worker message loop with FIFO serialization; pluggable fetchBytes/decode/extract hooks for fast/OOM-free unit tests)
 - [x] 3.6 `camelot.ts` (24 codes) — PR-6 (`keyToCamelot`, `compatibility`, `camelotToDisplay`, `parseCamelot`, enharmonic aliases, ±1 mod-12 adjacency; 26 unit tests covering all 24 wheel entries)
 - [x] 3.7 Bridge worker → Tauri `analyze_track` — PR-6 (`src-tauri/src/analysis/mod.rs` defines the `AnalysisResult` enum + `analyze_track` stub; registered in `lib.rs` `invoke_handler!`; 2 Rust unit tests pin the contract)
-- [ ] 3.8 `rusqlite` schema (bpm, key, camelot, ts) — PR-7
-- [ ] 3.9 Background queue Rust (recency, ≥10/min) — PR-7
-- [ ] 3.10 Hook FileScanner new-track → enqueue — PR-7
+- [x] 3.8 `rusqlite` schema (bpm, key, camelot, ts) — PR-7
+- [x] 3.9 Background queue Rust (recency, ≥10/min) — PR-7
+- [x] 3.10 Hook FileScanner new-track → enqueue — PR-7
 
 ## Phase 4: Auto-DJ Engine + Crossfade (PR-8 to PR-10)
 

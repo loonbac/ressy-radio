@@ -198,6 +198,18 @@ pub fn cache_path() -> Option<PathBuf> {
 /// Walk `root` and return a freshly-built `LibraryCache`. Used by
 /// `load_or_scan` and by tests.
 pub fn scan_library(root: &Path) -> Result<LibraryCache, ScanError> {
+    scan_library_with_callback(root, |_| {})
+}
+
+/// Walk `root` and return a freshly-built `LibraryCache`, invoking
+/// `on_track` for each successfully parsed track. PR-7 uses the
+/// callback to emit `analysis:enqueue` Tauri events so the background
+/// queue can pick up every file the scanner discovers (the production
+/// analysis surface is wired in `lib.rs::spawn_subsonic`).
+pub fn scan_library_with_callback<F>(root: &Path, mut on_track: F) -> Result<LibraryCache, ScanError>
+where
+    F: FnMut(&Track),
+{
     if !root.exists() {
         return Err(ScanError::RootNotFound(root.to_path_buf()));
     }
@@ -230,6 +242,7 @@ pub fn scan_library(root: &Path) -> Result<LibraryCache, ScanError> {
         }
         match parse_track(path) {
             Ok(track) => {
+                on_track(&track);
                 insert_track(&mut cache, track);
             }
             Err(err) => {
@@ -246,6 +259,16 @@ pub fn scan_library(root: &Path) -> Result<LibraryCache, ScanError> {
 /// persist the new cache. An empty / missing / corrupt cache forces a
 /// full rescan.
 pub fn load_or_scan(root: &Path) -> LibraryCache {
+    load_or_scan_with_callback(root, |_| {})
+}
+
+/// Same as `load_or_scan` but invokes `on_track` for every successfully
+/// parsed track when a rescan is required. PR-7 uses the callback to
+/// emit `analysis:enqueue` events; tests can pass a no-op closure.
+pub fn load_or_scan_with_callback<F>(root: &Path, on_track: F) -> LibraryCache
+where
+    F: FnMut(&Track),
+{
     let path = cache_path();
     let file_count_now = count_audio_files(root);
 
@@ -256,7 +279,7 @@ pub fn load_or_scan(root: &Path) -> LibraryCache {
     }
 
     // Fallback: full scan + persist.
-    let cache = match scan_library(root) {
+    let cache = match scan_library_with_callback(root, on_track) {
         Ok(c) => c,
         Err(err) => {
             tracing::warn!("library scan failed: {}; serving empty cache", err);
