@@ -42,10 +42,18 @@ const getDj = () => useDjStore.getState();
  */
 let cachedCoordinator: CrossfadeCoordinator | null = null;
 function getCrossfadeCoordinator(): CrossfadeCoordinator | null {
-  const nodes = AudioEngine.getInstance().getCrossfadeNodes();
+  const engine = AudioEngine.getInstance();
+  const nodes = engine.getCrossfadeNodes();
   if (!nodes) return null;
+  // PR-10: use the public `getAudioContext()` getter instead of the typed
+  // cast (`AudioEngine.getInstance()['ctx']`) we relied on in PR-9. The
+  // cast was a code smell — reaching into the engine's private field —
+  // and the new getter is the canonical way for the controller to reach
+  // the AudioContext without coupling to the engine's internal layout.
+  const ctx = engine.getAudioContext();
+  if (!ctx) return null;
   cachedCoordinator = new CrossfadeCoordinator(
-    AudioEngine.getInstance()['ctx'] as AudioContext,
+    ctx,
     nodes.trackAGain,
     nodes.trackBGain,
     nodes.trackALow,
@@ -385,7 +393,9 @@ export const playerController = {
     // schedules `onTrackEnding` at lead time = `dj.crossfadeDurationSec`
     // (or the longer of dj / manual), and the new track starts at
     // AudioContext.currentTime + a small offset.
-    const ctx = (AudioEngine.getInstance() as unknown as { ctx: AudioContext | null }).ctx;
+    // PR-10: read via the public `getAudioContext()` getter (was a typed
+    // cast into the engine's private `ctx` field in PR-9).
+    const ctx = AudioEngine.getInstance().getAudioContext();
     if (!ctx) return;
     const coordinator = getCrossfadeCoordinator();
     if (!coordinator) return;
@@ -419,6 +429,37 @@ export const playerController = {
       // The engine's own onError event surfaces the failure; swallow
       // the rejected promise so the controller doesn't throw.
     }
+  },
+
+  /**
+   * Cancel an Auto-DJ crossfade in flight. Wired to the "Skip
+   * transition" button in `DjSidebarSection` (PR-10).
+   *
+   * - Calls `cancel()` on the cached `CrossfadeCoordinator` (the
+   *   one `onTrackEnding` last built). This drops the active
+   *   handle and clears every scheduled `AudioParam` automation
+   *   at `AudioContext.currentTime`, so the AudioParam values
+   *   return to their pre-ramp state.
+   * - No-op (returns `false`) when no crossfade is in flight
+   *   (the cached coordinator is `null` or its
+   *   `getActiveHandle()` returns `null`).
+   * - Does NOT touch the engine's own `crossfadeTo` playback —
+   *   the next track's HTMLAudioElement keeps playing. The
+   *   button is the "DJ takeover" affordance: the user accepts
+   *   the Auto-DJ's track pick but rejects the spectral
+   *   crossfade shape (gain + EQ ramps snap back to the pre-
+   *   crossfade values, so the listener hears a hard cut to
+   *   the new track's flat profile).
+   *
+   * Returns `true` when an in-flight crossfade was cancelled,
+   * `false` otherwise — useful for tests + future UI feedback
+   * (e.g. toast "Transition skipped").
+   */
+  cancelCurrentCrossfade(): boolean {
+    if (!cachedCoordinator) return false;
+    if (cachedCoordinator.getActiveHandle() === null) return false;
+    cachedCoordinator.cancel();
+    return true;
   },
 };
 

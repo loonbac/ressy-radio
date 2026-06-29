@@ -117,6 +117,25 @@ export class CrossfadeCoordinator {
   private activeHandle: CrossfadeHandle | null = null;
   private scheduled: ScheduledParam[] = [];
 
+  /**
+   * Construct a coordinator bound to a specific AudioContext + per-deck
+   * gain + EQ nodes.
+   *
+   * The coordinator does NOT take ownership of the nodes — they live
+   * on the engine, the coordinator just schedules automation on them.
+   * The AudioContext reference is held so `cancel()` can pass
+   * `AudioContext.currentTime` to `AudioParam.cancelScheduledValues`.
+   *
+   * Use `AudioEngine.getInstance().getAudioContext()` (PR-10) +
+   * `AudioEngine.getInstance().getCrossfadeNodes()` to build one from
+   * the live engine. The `playerController` exposes a
+   * `getCrossfadeCoordinator()` lazy factory; UI code should not
+   * construct coordinators directly.
+   *
+   * UI consumers should rely on `getActiveHandle()` for state
+   * introspection (e.g. "is a crossfade in flight?") and `cancel()`
+   * for the abort path — see those methods for the contracts.
+   */
   constructor(
     private audioContext: AudioContext,
     private trackAGain: GainNode,
@@ -245,8 +264,22 @@ export class CrossfadeCoordinator {
   }
 
   /**
-   * Read the current handle, primarily for tests + diagnostics.
-   * Returns `null` when no crossfade is in flight.
+   * Read the current handle. UI code calls this when it needs to
+   * introspect the in-flight crossfade — e.g. a "Skip transition"
+   * button that should only render when `getActiveHandle() !== null`,
+   * or a status panel that wants to display "Crossfading in N s".
+   *
+   * Returns `null` when no crossfade is in flight. The returned
+   * reference is the live internal handle; treat it as read-only.
+   * To abort an in-flight crossfade, call `cancel()` instead of
+   * mutating the handle fields directly.
+   *
+   * Lifetime: the handle is set on a successful `scheduleCrossfade`
+   * and cleared by `cancel()`. A back-to-back `scheduleCrossfade`
+   * call REPLACES the previous handle (the previous ramp is
+   * auto-cancelled by the pre-cleanup pass in `scheduleRamp`); UI
+   * code polling this getter will see the new handle within the same
+   * event-loop tick.
    */
   getActiveHandle(): CrossfadeHandle | null {
     return this.activeHandle;

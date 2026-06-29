@@ -743,6 +743,25 @@ export class AudioEngine implements AudioEngineApi {
     return this.analyser;
   }
 
+  /**
+   * Return the underlying `AudioContext`, or `null` if the engine has
+   * not yet been initialised (no `initializeAfterGesture()` call) or
+   * has been disposed.
+   *
+   * Callers — currently the `CrossfadeCoordinator` constructor, which
+   * needs the AudioContext clock for `cancel()` — should use this
+   * getter instead of reaching into engine internals via a cast. The
+   * getter is the canonical way to reach the context; it survives
+   * `dispose()` by returning `null` rather than a stale reference.
+   *
+   * `getCrossfadeNodes()` returning a non-null result implies this
+   * getter will also return non-null, since both fields are populated
+   * by the same `ensureContext` call.
+   */
+  getAudioContext(): AudioContext | null {
+    return this.ctx;
+  }
+
   // ---------------------------------------------------------------------------
   // Internal — track ending + EQ helpers
   // ---------------------------------------------------------------------------

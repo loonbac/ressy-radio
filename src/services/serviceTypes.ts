@@ -168,6 +168,17 @@ export interface AudioEngineApi {
    * engine has not been initialised yet.
    */
   getCrossfadeNodes(): CrossfadeNodes | null;
+  /**
+   * Read the underlying `AudioContext`. Returns `null` if the engine
+   * has not been initialised (`initializeAfterGesture()` not called
+   * yet) or has been disposed.
+   *
+   * Exists so callers that need a reference to the AudioContext —
+   * currently the `CrossfadeCoordinator` constructor, which anchors
+   * its `cancel()` calls on `AudioContext.currentTime` — can reach it
+   * via the public API instead of reaching into engine internals.
+   */
+  getAudioContext(): AudioContext | null;
   /** Get the analyser node, or `null` if not yet initialized / disposed. */
   getAnalyser(): AnalyserNode | null;
   /** Tear down all nodes, listeners, and object URLs. Idempotent. */
