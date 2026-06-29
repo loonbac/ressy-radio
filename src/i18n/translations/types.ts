@@ -255,6 +255,19 @@ export interface Translations {
       /** Empty state copy when nothing has been analyzed yet. */
       idle: string;
     };
+    /**
+     * "Skip transition" button copy (PR-10). The button appears in the
+     * `DjSidebarSection` only while Auto-DJ is enabled; clicking it
+     * calls `playerController.cancelCurrentCrossfade()` to abort the
+     * in-flight gain + EQ crossfade. The label is intentionally short
+     * because the sidebar slot is narrow.
+     */
+    skipTransition: {
+      /** Visible button label. */
+      label: string;
+      /** Aria label for the same button. */
+      aria: string;
+    };
     server: {
       /** Panel title rendered above the QR code. */
       title: string;

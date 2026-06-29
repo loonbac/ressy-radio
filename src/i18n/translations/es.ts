@@ -231,6 +231,10 @@ export const es: Translations = {
         `Último: ${track} — ${bpm} BPM / ${key}`,
       idle: 'Aún no se analizaron pistas',
     },
+    skipTransition: {
+      label: 'Saltar transición',
+      aria: 'Saltar la transición de crossfade actual',
+    },
     server: {
       title: 'Servidor Auto-DJ',
       url: (url) => url,

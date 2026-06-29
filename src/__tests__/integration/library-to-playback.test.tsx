@@ -20,6 +20,9 @@ vi.mock('../../services/AudioEngine', () => ({
       setEvents: vi.fn(),
       setTrackEndingLeadTime: vi.fn(),
       getCrossfadeNodes: vi.fn(() => null),
+      // PR-10: AudioContext getter; null in tests since the engine
+      // isn't really initialised.
+      getAudioContext: vi.fn(() => null),
       dispose: vi.fn(),
     })),
   },

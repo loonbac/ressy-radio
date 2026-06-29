@@ -29,6 +29,10 @@ const engineMock = {
   setEvents: vi.fn(),
   setTrackEndingLeadTime: vi.fn(),
   getCrossfadeNodes: vi.fn(() => null),
+  // PR-10: public getter for the AudioContext (replaces the typed
+  // cast `engine['ctx']` the controller used in PR-9). Tests that
+  // need an actual context assign this to a fake in `beforeEach`.
+  getAudioContext: vi.fn(() => null),
 };
 
 vi.mock('../../../services/AudioEngine', () => ({
@@ -505,5 +509,32 @@ describe('playerController', () => {
     });
     // No AudioContext → no engine call.
     expect(engineMock.crossfadeTo).not.toHaveBeenCalled();
+  });
+
+  // -------------------------------------------------------------------------
+  // PR-10: cancelCurrentCrossfade
+  //
+  // The "Skip transition" button in DjSidebarSection calls this method.
+  // It must return `false` when no Auto-DJ crossfade is in flight (the
+  // cached coordinator is null OR its active handle is null), and `true`
+  // when it actually cancelled an in-flight transition.
+  //
+  // The cached coordinator is built lazily inside `getCrossfadeCoordinator`
+  // on the first `onTrackEnding` call, so when no Auto-DJ event has fired
+  // yet the method must be a no-op. The test for the "true" path is
+  // a no-op here because we don't exercise the full coordinator
+  // construction in this file (the integration test in
+  // `src/__tests__/integration/dj-section.test.tsx` covers the happy path).
+  // -------------------------------------------------------------------------
+  it('cancelCurrentCrossfade returns false when no crossfade is in flight', () => {
+    // No onTrackEnding has fired yet, so cachedCoordinator is null.
+    expect(playerController.cancelCurrentCrossfade()).toBe(false);
+  });
+
+  it('cancelCurrentCrossfade is a no-op (does not throw) before any onTrackEnding call', () => {
+    // Belt-and-braces: even if the call somehow fails internally, the
+    // controller should swallow and return false rather than throwing.
+    expect(() => playerController.cancelCurrentCrossfade()).not.toThrow();
+    expect(playerController.cancelCurrentCrossfade()).toBe(false);
   });
 });

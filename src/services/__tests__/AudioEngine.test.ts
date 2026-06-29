@@ -330,6 +330,45 @@ describe('AudioEngine', () => {
     expect(engine.getCrossfadeNodes()).toBeNull();
   });
 
+  // -------------------------------------------------------------------------
+  // PR-10: getAudioContext() public getter
+  // -------------------------------------------------------------------------
+  it('getAudioContext returns null before initializeAfterGesture', async () => {
+    const { engine } = await freshEngine();
+    expect(engine.getAudioContext()).toBeNull();
+  });
+
+  it('getAudioContext returns the context after initializeAfterGesture', async () => {
+    const { engine } = await freshEngine();
+    await engine.initializeAfterGesture();
+    const ctx = engine.getAudioContext();
+    expect(ctx).not.toBeNull();
+    expect(ctx).toBeInstanceOf(FakeAudioContext);
+  });
+
+  it('getAudioContext returns null after dispose', async () => {
+    const { engine } = await freshEngine();
+    await engine.initializeAfterGesture();
+    expect(engine.getAudioContext()).not.toBeNull();
+    engine.dispose();
+    expect(engine.getAudioContext()).toBeNull();
+  });
+
+  it('getAudioContext is consistent with getCrossfadeNodes (both null or both populated)', async () => {
+    const { engine } = await freshEngine();
+    // Before init: both null.
+    expect(engine.getAudioContext()).toBeNull();
+    expect(engine.getCrossfadeNodes()).toBeNull();
+    // After init: both populated.
+    await engine.initializeAfterGesture();
+    expect(engine.getAudioContext()).not.toBeNull();
+    expect(engine.getCrossfadeNodes()).not.toBeNull();
+    // After dispose: both null again.
+    engine.dispose();
+    expect(engine.getAudioContext()).toBeNull();
+    expect(engine.getCrossfadeNodes()).toBeNull();
+  });
+
   it('dispose disconnects every BiquadFilterNode', async () => {
     const { engine } = await freshEngine();
     await engine.initializeAfterGesture();

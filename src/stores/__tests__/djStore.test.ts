@@ -260,4 +260,163 @@ describe('djStore', () => {
     expect(progress.queueLength).toBe(8);
     expect(progress.processedCount).toBe(3);
   });
+
+  // -----------------------------------------------------------------------
+  // PR-10: analysisByPath map CRUD (recordAnalysis / forgetAnalysis / clearAnalysis)
+  //
+  // The `analysisByPath` map is the data source the AutoDjEngine reads to
+  // pick the next compatible track (PR-8). These tests pin the contract
+  // the bootstrap listener relies on: insert, overwrite, remove, and the
+  // "no-op when structurally identical" short-circuits the store uses to
+  // avoid re-rendering consumers on duplicate payloads.
+  // -----------------------------------------------------------------------
+  it('recordAnalysis inserts an entry under the given path', () => {
+    useDjStore.getState().recordAnalysis('/music/a.flac', {
+      bpm: 128,
+      key: 'Am',
+      camelot: '8A',
+      analyzedAt: 1234,
+    });
+
+    const entry = useDjStore.getState().analysisByPath['/music/a.flac'];
+    expect(entry).toBeDefined();
+    expect(entry).toEqual({
+      bpm: 128,
+      key: 'Am',
+      camelot: '8A',
+      analyzedAt: 1234,
+    });
+  });
+
+  it('recordAnalysis overwrites an existing entry (last write wins)', () => {
+    useDjStore.getState().recordAnalysis('/music/a.flac', {
+      bpm: 128,
+      key: 'Am',
+      camelot: '8A',
+      analyzedAt: 1234,
+    });
+    useDjStore.getState().recordAnalysis('/music/a.flac', {
+      bpm: 130,
+      key: 'Am',
+      camelot: '8A',
+      analyzedAt: 5678,
+    });
+
+    const entry = useDjStore.getState().analysisByPath['/music/a.flac'];
+    expect(entry?.bpm).toBe(130);
+    expect(entry?.analyzedAt).toBe(5678);
+  });
+
+  it('recordAnalysis is a no-op for structurally identical payloads', () => {
+    const record = {
+      bpm: 128,
+      key: 'Am',
+      camelot: '8A' as const,
+      analyzedAt: 1234,
+    };
+    useDjStore.getState().recordAnalysis('/music/a.flac', record);
+    const before = useDjStore.getState().analysisByPath;
+
+    // Re-record with the same payload — the short-circuit should preserve
+    // the object reference so memoized selectors don't re-render.
+    useDjStore.getState().recordAnalysis('/music/a.flac', record);
+    const after = useDjStore.getState().analysisByPath;
+
+    expect(after).toBe(before);
+  });
+
+  it('recordAnalysis supports multiple paths independently', () => {
+    useDjStore.getState().recordAnalysis('/music/a.flac', {
+      bpm: 128,
+      key: 'Am',
+      camelot: '8A',
+      analyzedAt: 1,
+    });
+    useDjStore.getState().recordAnalysis('/music/b.flac', {
+      bpm: 124,
+      key: 'C',
+      camelot: '8B',
+      analyzedAt: 2,
+    });
+    useDjStore.getState().recordAnalysis('/music/c.flac', {
+      bpm: 140,
+      key: 'G',
+      camelot: '9B',
+      analyzedAt: 3,
+    });
+
+    const map = useDjStore.getState().analysisByPath;
+    expect(Object.keys(map).sort()).toEqual([
+      '/music/a.flac',
+      '/music/b.flac',
+      '/music/c.flac',
+    ]);
+    expect(map['/music/a.flac']?.bpm).toBe(128);
+    expect(map['/music/b.flac']?.bpm).toBe(124);
+    expect(map['/music/c.flac']?.bpm).toBe(140);
+  });
+
+  it('forgetAnalysis removes a single entry', () => {
+    useDjStore.getState().recordAnalysis('/music/a.flac', {
+      bpm: 128,
+      key: 'Am',
+      camelot: '8A',
+      analyzedAt: 1,
+    });
+    useDjStore.getState().recordAnalysis('/music/b.flac', {
+      bpm: 124,
+      key: 'C',
+      camelot: '8B',
+      analyzedAt: 2,
+    });
+    useDjStore.getState().forgetAnalysis('/music/a.flac');
+
+    const map = useDjStore.getState().analysisByPath;
+    expect(map['/music/a.flac']).toBeUndefined();
+    expect(map['/music/b.flac']).toBeDefined();
+    expect(Object.keys(map)).toEqual(['/music/b.flac']);
+  });
+
+  it('forgetAnalysis is a no-op for unknown paths', () => {
+    useDjStore.getState().recordAnalysis('/music/a.flac', {
+      bpm: 128,
+      key: 'Am',
+      camelot: '8A',
+      analyzedAt: 1,
+    });
+    const before = useDjStore.getState().analysisByPath;
+
+    // Drop a path that doesn't exist — the store should keep the same
+    // reference so memoized selectors don't re-render.
+    useDjStore.getState().forgetAnalysis('/music/nope.flac');
+    const after = useDjStore.getState().analysisByPath;
+
+    expect(after).toBe(before);
+  });
+
+  it('clearAnalysis empties the map', () => {
+    useDjStore.getState().recordAnalysis('/music/a.flac', {
+      bpm: 128,
+      key: 'Am',
+      camelot: '8A',
+      analyzedAt: 1,
+    });
+    useDjStore.getState().recordAnalysis('/music/b.flac', {
+      bpm: 124,
+      key: 'C',
+      camelot: '8B',
+      analyzedAt: 2,
+    });
+    useDjStore.getState().clearAnalysis();
+
+    expect(useDjStore.getState().analysisByPath).toEqual({});
+  });
+
+  it('clearAnalysis is a no-op when the map is already empty', () => {
+    const before = useDjStore.getState().analysisByPath;
+    useDjStore.getState().clearAnalysis();
+    const after = useDjStore.getState().analysisByPath;
+
+    expect(after).toBe(before);
+  });
 });
