@@ -118,8 +118,102 @@ async function bootstrapAutoDj(): Promise<void> {
   }
 }
 
+/**
+ * PR-7: Bootstrap the analysis progress channel — listen for the two
+ * Tauri events emitted by the SQLite-backed background queue
+ * (`analysis:updated` per-track, `analysis:progress` snapshots) and
+ * forward them into `djStore.updateAnalysisProgress(...)` so the
+ * `AnalysisStatus` panel renders with up-to-date data.
+ *
+ * Also reads the initial snapshot via `get_analysis_progress` so the
+ * panel starts in sync with the backend on app boot.
+ *
+ * Feature-flagged via `VITE_ENABLE_AUTO_DJ` (analysis is part of the
+ * Auto-DJ surface — disabling Auto-DJ also disables analysis events).
+ */
+async function bootstrapAnalysis(): Promise<void> {
+  if (import.meta.env.VITE_ENABLE_AUTO_DJ === 'false') {
+    console.info('[analysis] disabled by VITE_ENABLE_AUTO_DJ=false');
+    return;
+  }
+
+  // Per-track event — fires once per completed analysis.
+  try {
+    await listen<{ path: string; bpm: number; key: string; camelot: string }>(
+      'analysis:updated',
+      (event) => {
+        console.info('[analysis] updated', event.payload);
+        useDjStore.getState().updateAnalysisProgress({
+          lastAnalyzed: {
+            trackId: event.payload.path,
+            bpm: event.payload.bpm,
+            key: event.payload.camelot, // djStore.lastAnalyzed.key holds the Camelot code
+          },
+        });
+      },
+    );
+  } catch (err) {
+    console.warn('[analysis] failed to subscribe to analysis:updated', err);
+  }
+
+  // Snapshot event — fires after each `analyze_track` /
+  // `process_analysis_queue` invocation. Carries queue length +
+  // processed count so the UI can render a progress bar.
+  try {
+    await listen<{
+      queue_length: number;
+      processed_count: number;
+      last_analyzed: { path: string; bpm: number; key: string; camelot: string } | null;
+    }>('analysis:progress', (event) => {
+      const { queue_length, processed_count, last_analyzed } = event.payload;
+      const patch: {
+        queueLength: number;
+        processedCount: number;
+        lastAnalyzed?: { trackId: string; bpm: number; key: string };
+      } = {
+        queueLength: queue_length,
+        processedCount: processed_count,
+      };
+      if (last_analyzed) {
+        patch.lastAnalyzed = {
+          trackId: last_analyzed.path,
+          bpm: last_analyzed.bpm,
+          key: last_analyzed.camelot,
+        };
+      }
+      useDjStore.getState().updateAnalysisProgress(patch);
+    });
+  } catch (err) {
+    console.warn('[analysis] failed to subscribe to analysis:progress', err);
+  }
+
+  // Initial snapshot — read once at boot so the panel renders even
+  // before any new analysis completes.
+  try {
+    const initial = await invoke<{
+      queue_length: number;
+      processed_count: number;
+      last_analyzed: { path: string; bpm: number; key: string; camelot: string } | null;
+    }>('get_analysis_progress');
+    useDjStore.getState().updateAnalysisProgress({
+      queueLength: initial.queue_length,
+      processedCount: initial.processed_count,
+      lastAnalyzed: initial.last_analyzed
+        ? {
+            trackId: initial.last_analyzed.path,
+            bpm: initial.last_analyzed.bpm,
+            key: initial.last_analyzed.camelot,
+          }
+        : null,
+    });
+  } catch (err) {
+    console.warn('[analysis] get_analysis_progress failed', err);
+  }
+}
+
 void bootstrapSubsonic();
 void bootstrapAutoDj();
+void bootstrapAnalysis();
 
 createRoot(rootElement).render(
   <StrictMode>

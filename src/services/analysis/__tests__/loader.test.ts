@@ -17,7 +17,11 @@ import {
  */
 
 const mocks = vi.hoisted(() => {
-  const mockWasm = Symbol('wasm');
+  // The WASM symbol can be any unique sentinel — `mockWasm` is typed as
+  // `unknown` so `vi.fn(() => Promise.resolve(mockWasm))` lines up with
+  // the essentia.js types (which require a `unique symbol` for the
+  // actual module shape; in tests we never run the real loader).
+  const mockWasm: unknown = Symbol('wasm');
   const mockEssentiaInstance = { isMockEssentia: true } as const;
   return {
     mockWasm,

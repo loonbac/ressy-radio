@@ -168,4 +168,96 @@ describe('djStore', () => {
     expect(after.processedCount).toBe(0);
     expect(after.lastAnalyzed).toBeNull();
   });
+
+  // -----------------------------------------------------------------------
+  // PR-7: Tauri-event-shaped payloads
+  //
+  // The Rust analysis queue emits two event shapes:
+  //   * `analysis:updated`  → { path, bpm, key, camelot } (the SPA forwards
+  //                           the `camelot` value into `lastAnalyzed.key`).
+  //   * `analysis:progress` → { queue_length, processed_count, last_analyzed }
+  //
+  // These tests exercise the same merge logic the bootstrap listeners
+  // use, so a contract drift on either side surfaces here.
+  // -----------------------------------------------------------------------
+  it('merges an analysis:updated event shape (path → trackId, camelot → key)', () => {
+    // Simulate the analysis:updated handler body from main.tsx.
+    const payload = { path: '/music/a.flac', bpm: 128.0, key: 'Am', camelot: '8A' };
+    useDjStore.getState().updateAnalysisProgress({
+      lastAnalyzed: {
+        trackId: payload.path,
+        bpm: payload.bpm,
+        key: payload.camelot,
+      },
+    });
+
+    const progress = useDjStore.getState().analysisProgress;
+    expect(progress.lastAnalyzed).toEqual({
+      trackId: '/music/a.flac',
+      bpm: 128.0,
+      key: '8A', // Camelot code, not the raw key
+    });
+  });
+
+  it('merges an analysis:progress event shape (snake_case fields)', () => {
+    // Simulate the analysis:progress handler body from main.tsx.
+    const payload = {
+      queue_length: 25,
+      processed_count: 17,
+      last_analyzed: {
+        path: '/music/b.flac',
+        bpm: 140.0,
+        key: 'Dm',
+        camelot: '7A',
+      },
+    };
+
+    const patch: DjAnalysisProgressPatch = {
+      queueLength: payload.queue_length,
+      processedCount: payload.processed_count,
+      lastAnalyzed: payload.last_analyzed
+        ? {
+            trackId: payload.last_analyzed.path,
+            bpm: payload.last_analyzed.bpm,
+            key: payload.last_analyzed.camelot,
+          }
+        : null,
+    };
+    useDjStore.getState().updateAnalysisProgress(patch);
+
+    const progress = useDjStore.getState().analysisProgress;
+    expect(progress.queueLength).toBe(25);
+    expect(progress.processedCount).toBe(17);
+    expect(progress.lastAnalyzed).toEqual({
+      trackId: '/music/b.flac',
+      bpm: 140.0,
+      key: '7A',
+    });
+  });
+
+  it('merges an analysis:progress event with null last_analyzed', () => {
+    const payload = { queue_length: 0, processed_count: 0, last_analyzed: null };
+    useDjStore.getState().updateAnalysisProgress({
+      queueLength: payload.queue_length,
+      processedCount: payload.processed_count,
+      lastAnalyzed: payload.last_analyzed,
+    });
+
+    const progress = useDjStore.getState().analysisProgress;
+    expect(progress.queueLength).toBe(0);
+    expect(progress.processedCount).toBe(0);
+    expect(progress.lastAnalyzed).toBeNull();
+  });
+
+  it('incremental progress updates merge cleanly (queue grows, processed ticks up)', () => {
+    // Sequence: enqueue 5 tracks → process 1 → enqueue 3 more → process 2.
+    useDjStore.getState().updateAnalysisProgress({ queueLength: 5, processedCount: 0 });
+    useDjStore.getState().updateAnalysisProgress({ processedCount: 1 });
+    useDjStore.getState().updateAnalysisProgress({ queueLength: 8 });
+    useDjStore.getState().updateAnalysisProgress({ processedCount: 3 });
+
+    const progress = useDjStore.getState().analysisProgress;
+    expect(progress.queueLength).toBe(8);
+    expect(progress.processedCount).toBe(3);
+  });
 });

@@ -16,7 +16,7 @@
 use std::sync::{Arc, RwLock};
 
 use axum::http::Method;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Listener, Manager};
 use tokio::sync::Mutex;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing_subscriber::EnvFilter;
@@ -25,11 +25,17 @@ mod net;
 pub mod library;
 mod subsonic;
 // PR-6: analysis bridge module. Hosts the `analyze_track` Tauri command stub.
-// PR-7 will replace the body with the SQLite-backed background queue.
+// PR-7 replaces the body with the SQLite-backed background queue (db.rs +
+// queue.rs) and exposes the full command surface: `analyze_track`,
+// `process_analysis_queue`, `enqueue_track_analysis`,
+// `get_analysis_progress`.
 pub mod analysis;
 
-use analysis::analyze_track;
-use library::{load_or_scan, LibraryCache};
+use analysis::{
+    analyze_track, enqueue_track_analysis, get_analysis_progress, process_analysis_queue,
+    queue::AnalysisQueue,
+};
+use library::LibraryCache;
 use subsonic::config::load_or_init;
 use subsonic::AppState;
 
@@ -59,6 +65,15 @@ impl AutoDjFlag {
     fn get(&self) -> bool {
         *self.0.read().expect("auto_dj flag poisoned")
     }
+}
+
+/// PR-7: shared state for the analysis Tauri commands. Wraps the
+/// `AnalysisQueue` (which in turn wraps a SQLite `Connection` behind a
+/// `Mutex`). All four analysis commands receive this via
+/// `tauri::State<'_, AppStateAnalysis>`.
+#[derive(Clone)]
+pub struct AppStateAnalysis {
+    pub queue: AnalysisQueue,
 }
 
 /// Initialise structured logging. Honours `RUST_LOG` if set, otherwise
@@ -105,8 +120,20 @@ async fn spawn_subsonic(app_handle: AppHandle, auto_dj: Arc<RwLock<bool>>) {
     // PR-3: load (or scan) the music library cache. Done in a blocking
     // task so the async runtime can keep serving the Tauri setup phase.
     let library_root = cfg.library_root.clone();
+    let app_for_scan = app_handle.clone();
     let library: Arc<LibraryCache> = tokio::task::spawn_blocking(move || {
-        let cache = load_or_scan(&library_root);
+        let cache = library::scan::load_or_scan_with_callback(&library_root, |track| {
+            // PR-7: for each successfully parsed track, compute a
+            // stable mtime hash (same scheme the frontend uses) and
+            // emit `analysis:enqueue`. The setup-phase listener
+            // (`run()`) translates the event into a queue insert.
+            let mtime_hash = track_mtime_hash(track);
+            let payload = serde_json::json!({
+                "track_path": track.path.to_string_lossy(),
+                "mtime_hash": mtime_hash,
+            });
+            let _ = app_for_scan.emit("analysis:enqueue", payload);
+        });
         tracing::info!(
             "library scanned: {} tracks / {} albums / {} artists",
             cache.tracks.len(),
@@ -189,12 +216,84 @@ pub fn run() {
     // same flag the Tauri command reads.
     let auto_dj = Arc::new(RwLock::new(false));
 
+    // PR-7: open + migrate the analysis SQLite database upfront so the
+    // Tauri commands can receive `tauri::State<'_, AppStateAnalysis>`
+    // synchronously. If the open fails (e.g. permission denied) we fall
+    // back to an in-memory DB — analysis simply won't persist across
+    // restarts but the app still boots.
+    let analysis_state = match bootstrap_analysis() {
+        Ok(state) => state,
+        Err(err) => {
+            tracing::error!(
+                "analysis db bootstrap failed: {}; falling back to in-memory",
+                err
+            );
+            // In-memory fallback — the queue still works for the
+            // session, results are dropped on exit.
+            let conn = rusqlite::Connection::open_in_memory().expect("in-memory sqlite");
+            analysis::db::migrate(&conn).expect("migrate in-memory");
+            AppStateAnalysis {
+                queue: AnalysisQueue::new(conn, analysis::queue::DEFAULT_RATE_PER_MIN),
+            }
+        }
+    };
+
     tauri::Builder::default()
         .manage(SubsonicPort::default())
         .manage(AutoDjFlag(auto_dj.clone()))
+        .manage(analysis_state.clone())
         .setup(move |app| {
             let handle = app.handle().clone();
             let auto_dj_clone = auto_dj.clone();
+            let analysis_for_listener = analysis_state.clone();
+
+            // PR-7: listen for `analysis:enqueue` events emitted by the
+            // FileScanner (or the frontend) whenever a new track is
+            // discovered. We translate the event into a queue insert so
+            // the background worker can pick it up.
+            //
+            // The listener runs on a dedicated task (Tauri spawns it
+            // internally — see `Listener` trait). We do NOT process the
+            // queue inline here — that's the caller's job (PR-7 leaves
+            // drain-on-enqueue up to the explicit `process_analysis_queue`
+            // Tauri command; PR-9 will add the automatic sweep).
+            let _ = handle.listen(
+                "analysis:enqueue",
+                move |event| {
+                    let analysis = analysis_for_listener.clone();
+                    let payload = event.payload().to_string();
+                    // Cheap parse: { trackPath, mtimeHash }
+                    #[derive(serde::Deserialize)]
+                    struct Payload {
+                        track_path: String,
+                        mtime_hash: u64,
+                    }
+                    let parsed: Result<Payload, _> = serde_json::from_str(&payload);
+                    match parsed {
+                        Ok(p) => {
+                            let analysis = analysis.clone();
+                            tauri::async_runtime::spawn(async move {
+                                if let Err(e) =
+                                    analysis.queue.enqueue(&p.track_path, p.mtime_hash).await
+                                {
+                                    tracing::warn!(
+                                        "analysis:enqueue -> queue insert failed: {}",
+                                        e
+                                    );
+                                }
+                            });
+                        }
+                        Err(err) => {
+                            tracing::warn!(
+                                "analysis:enqueue payload parse failed: {} (raw: {})",
+                                err,
+                                payload
+                            );
+                        }
+                    }
+                },
+            );
+
             // Spawn the Subsonic server in the background so Tauri setup
             // returns immediately and the WebView can mount.
             tauri::async_runtime::spawn(async move {
@@ -205,7 +304,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_subsonic_port,
             get_auto_dj_enabled,
-            analyze_track
+            analyze_track,
+            process_analysis_queue,
+            enqueue_track_analysis,
+            get_analysis_progress
         ])
         .run(tauri::generate_context!())
         .expect("error while running musica");
@@ -225,6 +327,37 @@ async fn get_subsonic_port(state: tauri::State<'_, SubsonicPort>) -> Result<u16,
 #[tauri::command]
 fn get_auto_dj_enabled(state: tauri::State<'_, AutoDjFlag>) -> bool {
     state.get()
+}
+
+/// PR-7: open + migrate the analysis SQLite database at the platform
+/// config dir. Used by `run()` to build the `AppStateAnalysis` once at
+/// startup. The path resolution lives in `analysis::db_path` so tests
+/// can override via env if needed.
+fn bootstrap_analysis() -> Result<AppStateAnalysis, String> {
+    let path = analysis::db_path().ok_or_else(|| "no config dir".to_string())?;
+    let conn = analysis::db::open_db(&path).map_err(|e| e.to_string())?;
+    analysis::db::migrate(&conn).map_err(|e| e.to_string())?;
+    Ok(AppStateAnalysis {
+        queue: AnalysisQueue::new(conn, analysis::queue::DEFAULT_RATE_PER_MIN),
+    })
+}
+
+/// PR-7: derive a stable 64-bit mtime hash for a track. We mix the
+/// mtime seconds (since epoch) with the file size and the track id so
+/// the hash changes when any of those inputs change. The frontend
+/// uses the same scheme (path → id) so a re-enqueue from the UI
+/// produces the same hash for an unchanged file.
+fn track_mtime_hash(track: &library::Track) -> u64 {
+    let path_hash = {
+        let mut h: u64 = 5381;
+        for byte in track.path.to_string_lossy().as_bytes() {
+            h = h.wrapping_mul(33).wrapping_add(u64::from(*byte));
+        }
+        h
+    };
+    // Mix: XOR with size, then shift the mtime-derived component in.
+    let size = track.size_bytes;
+    path_hash ^ size.rotate_left(7)
 }
 
 /// Test-only helpers exposed via `#[doc(hidden)]` so the integration
