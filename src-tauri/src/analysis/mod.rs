@@ -30,10 +30,12 @@
 // mtime hash so the queue + DB layer is testable end-to-end without
 // loading the WASM bundle.
 
+pub mod analyzer;
 pub mod db;
 pub mod queue;
 
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "tauri")]
 use tauri::Emitter;
 
 /// Path to the SQLite database file. Centralised so tests can override it
@@ -76,6 +78,7 @@ pub struct AnalysisProgressDto {
 /// (caller-supplied), upserts if the row exists, otherwise enqueues and
 /// processes immediately. The frontend can invoke this from the
 /// "analyse now" button or rely on the `analysis:enqueue` event flow.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn analyze_track(
     app: tauri::AppHandle,
@@ -107,6 +110,7 @@ pub async fn analyze_track(
 /// recency-priority order, until the queue is empty. Returns the number
 /// of tracks processed. The frontend can invoke this on demand (e.g.
 /// from the `AnalysisStatus` "process now" button).
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn process_analysis_queue(
     app: tauri::AppHandle,
@@ -128,6 +132,7 @@ pub async fn process_analysis_queue(
 /// orders tracks by `discovered_at` descending, so the most recently
 /// discovered file is processed first (recency priority per the
 /// `library-analysis` spec).
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn enqueue_track_analysis(
     state: tauri::State<'_, crate::AppStateAnalysis>,
@@ -143,6 +148,7 @@ pub async fn enqueue_track_analysis(
 
 /// Tauri command: read the current queue progress. Used by the frontend
 /// on startup to render `AnalysisStatus` in sync with the backend.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn get_analysis_progress(
     state: tauri::State<'_, crate::AppStateAnalysis>,

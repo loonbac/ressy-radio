@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { FileRef } from '../../types/music';
+import { encodeAudioBufferToWav } from '../AudioEngine';
 
 /* ---------------------------------------------------------------------------
  * Minimal mocks for Web Audio API + HTMLAudioElement
@@ -41,7 +42,42 @@ class FakeBiquadFilterNode extends FakeAudioNode {
   Q = new FakeAudioParam(1);
 }
 
+/** Fake for the DynamicsCompressorNode added in PR-14 (loudness normalizer).
+ *  Exposes the same AudioParam knobs (threshold, knee, ratio, attack, release)
+ *  the real WebAudio node has, so the AudioEngine can configure them. */
+class FakeDynamicsCompressorNode extends FakeAudioNode {
+  threshold = new FakeAudioParam(-22);
+  knee = new FakeAudioParam(30);
+  ratio = new FakeAudioParam(3);
+  attack = new FakeAudioParam(0.005);
+  release = new FakeAudioParam(0.1);
+  reduction = 0;
+}
+
 class FakeMediaElementAudioSourceNode extends FakeAudioNode {}
+
+/** Fake DelayNode for the Auto-DJ echo bus. Exposes a `delayTime` AudioParam. */
+class FakeDelayNode extends FakeAudioNode {
+  delayTime = new FakeAudioParam(0);
+}
+
+/** Minimal AudioBuffer stand-in so loadTrack's decode→WAV path runs in jsdom. */
+class FakeAudioBuffer {
+  numberOfChannels: number;
+  sampleRate: number;
+  length: number;
+  private data: Float32Array[];
+  constructor(byteLength: number) {
+    this.numberOfChannels = 2;
+    this.sampleRate = 44100;
+    // ~4 bytes/frame for 16-bit stereo; keep it small and deterministic.
+    this.length = Math.max(0, Math.floor(byteLength / 4));
+    this.data = [new Float32Array(this.length), new Float32Array(this.length)];
+  }
+  getChannelData(c: number): Float32Array {
+    return this.data[c] ?? new Float32Array(this.length);
+  }
+}
 
 class FakeAudioDestinationNode extends FakeAudioNode {}
 
@@ -55,8 +91,12 @@ class FakeAudioContext {
   createGain = vi.fn(() => new FakeGainNode());
   createAnalyser = vi.fn(() => new FakeAnalyserNode());
   createBiquadFilter = vi.fn(() => new FakeBiquadFilterNode());
+  createDelay = vi.fn(() => new FakeDelayNode());
+  createDynamicsCompressor = vi.fn(() => new FakeDynamicsCompressorNode());
   createMediaElementSource = vi.fn(() => new FakeMediaElementAudioSourceNode());
+  decodeAudioData = vi.fn(async (buf: ArrayBuffer) => new FakeAudioBuffer(buf.byteLength) as unknown as AudioBuffer);
   resume = vi.fn(async () => { this.state = 'running'; });
+  suspend = vi.fn(async () => { this.state = 'suspended'; });
   close = vi.fn(async () => { this.state = 'closed'; });
 }
 
@@ -167,6 +207,23 @@ describe('AudioEngine', () => {
     expect(calls.onStateChange!).toContain('playing');
   });
 
+  it('play emits the known duration explicitly (not relying on the durationchange event)', async () => {
+    // Regression: with an in-memory WAV blob the element's one-shot
+    // `durationchange` fires during loadTrack, before the listener is attached,
+    // so the seek bar stayed at 0:00. play() must push the known duration.
+    const { engine, calls } = await freshEngine();
+    await engine.initializeAfterGesture();
+
+    const file = new File([''], 'test.flac');
+    const fileRef: FileRef = { kind: 'file', file, relativePath: 'test.flac', size: 0, lastModified: 0 };
+    // NOTE: the fake element reports duration=120; we never dispatch a
+    // 'durationchange' event, so the only way onDurationChange fires is the
+    // explicit emit in play().
+    await engine.play({ fileRef });
+
+    expect(calls.onDurationChange).toContain(120);
+  });
+
   it('pause pauses the active deck', async () => {
     const { engine, calls, getDeck } = await freshEngine();
     await engine.initializeAfterGesture();
@@ -180,6 +237,9 @@ describe('AudioEngine', () => {
     const deck = getDeck(0);
     expect(deck.paused).toBe(true);
     expect(calls.onStateChange).toContain('paused');
+    // Pause also suspends the AudioContext so the Web Audio output stops
+    // immediately (no audible playout of already-buffered samples).
+    expect(engine.getAudioContext()?.state).toBe('suspended');
   });
 
   it('resume resumes playback', async () => {
@@ -224,21 +284,53 @@ describe('AudioEngine', () => {
     expect(calls.onTimeUpdate).toContain(30);
   });
 
-  it('setVolume clamps 0-1 and applies to master gain', async () => {
+  it('setVolume clamps 0-1 and applies the perceptual cubic curve to master gain', async () => {
     const { engine } = await freshEngine();
     await engine.initializeAfterGesture();
+    const masterGain = (engine as any).masterGain as { gain: { value: number } };
 
+    // gain = volume ** 3 (perceptual curve, see AudioEngine.setVolume).
     engine.setVolume(0.5);
+    expect(masterGain.gain.value).toBeCloseTo(0.125, 6);
+    engine.setVolume(1);
+    expect(masterGain.gain.value).toBeCloseTo(1, 6);
+
+    // Out-of-range values are clamped, not thrown.
     expect(() => engine.setVolume(-1)).not.toThrow();
+    expect(masterGain.gain.value).toBe(0); // clamped to 0 → 0 ** 3
     expect(() => engine.setVolume(2)).not.toThrow();
+    expect(masterGain.gain.value).toBeCloseTo(1, 6); // clamped to 1 → 1 ** 3
   });
 
-  it('setMuted toggles master gain', async () => {
+  it('setMuted zeroes master gain and restores the perceptual curve on unmute', async () => {
     const { engine } = await freshEngine();
     await engine.initializeAfterGesture();
+    const masterGain = (engine as any).masterGain as { gain: { value: number } };
 
+    engine.setVolume(0.5);
     engine.setMuted(true);
+    expect(masterGain.gain.value).toBe(0);
     engine.setMuted(false);
+    expect(masterGain.gain.value).toBeCloseTo(0.125, 6); // 0.5 ** 3, not raw 0.5
+  });
+
+  it('loudness normalizer creates a compressor and toggles without throwing', async () => {
+    const { engine } = await freshEngine();
+    await engine.initializeAfterGesture();
+    const ctx = (engine as any).ctx as { createDynamicsCompressor: { mock: { calls: unknown[] } } };
+
+    // Compressor branch is built during init.
+    expect(ctx.createDynamicsCompressor.mock.calls.length).toBe(1);
+    expect((engine as any).normalizeLoudness).toBe(false);
+
+    expect(() => engine.setNormalizeLoudness(true)).not.toThrow();
+    expect((engine as any).normalizeLoudness).toBe(true);
+    // Idempotent: re-enabling is a no-op early-return.
+    expect(() => engine.setNormalizeLoudness(true)).not.toThrow();
+    expect((engine as any).normalizeLoudness).toBe(true);
+
+    expect(() => engine.setNormalizeLoudness(false)).not.toThrow();
+    expect((engine as any).normalizeLoudness).toBe(false);
   });
 
   it('setPlaybackRate clamps 0.5-2', async () => {
@@ -580,5 +672,49 @@ describe('AudioEngine', () => {
     deck.dispatchEvent('timeupdate');
     expect(calls.onTrackEnding).toHaveLength(1);
     expect(calls.onTrackEnding[0].trackId).toBe('b');
+  });
+});
+
+describe('encodeAudioBufferToWav', () => {
+  // Build a real AudioBuffer-shaped object (getChannelData + metadata) so the
+  // encoder runs against the same shape decodeAudioData returns in the browser.
+  function makeBuffer(channelsData: number[][], sampleRate = 44100): AudioBuffer {
+    return {
+      numberOfChannels: channelsData.length,
+      sampleRate,
+      length: channelsData[0]?.length ?? 0,
+      getChannelData: (c: number) => Float32Array.from(channelsData[c] ?? []),
+    } as unknown as AudioBuffer;
+  }
+
+  it('writes a valid 16-bit PCM WAV header (RIFF/WAVE/fmt/data)', () => {
+    const buf = makeBuffer([[0, 0, 0, 0]], 48000); // mono, 4 frames
+    const wav = encodeAudioBufferToWav(buf);
+    const view = new DataView(wav);
+    const str = (o: number, n: number) =>
+      String.fromCharCode(...new Uint8Array(wav, o, n));
+    expect(str(0, 4)).toBe('RIFF');
+    expect(str(8, 4)).toBe('WAVE');
+    expect(str(12, 4)).toBe('fmt ');
+    expect(str(36, 4)).toBe('data');
+    expect(view.getUint16(20, true)).toBe(1); // PCM
+    expect(view.getUint16(22, true)).toBe(1); // channels
+    expect(view.getUint32(24, true)).toBe(48000); // sample rate
+    expect(view.getUint16(34, true)).toBe(16); // bits/sample
+    // 4 mono 16-bit frames = 8 data bytes; total = 44 + 8.
+    expect(view.getUint32(40, true)).toBe(8);
+    expect(wav.byteLength).toBe(52);
+  });
+
+  it('interleaves stereo channels and scales/clamps float samples to int16', () => {
+    // L: [1.0 (clamped from 2), -1.0]  R: [0.5, 0]
+    const wav = encodeAudioBufferToWav(makeBuffer([[2, -1], [0.5, 0]]));
+    const view = new DataView(wav);
+    // Frame 0: L then R
+    expect(view.getInt16(44, true)).toBe(0x7fff); // +1.0 → max
+    expect(view.getInt16(46, true)).toBe(Math.trunc(0.5 * 0x7fff)); // setInt16 truncates
+    // Frame 1: L then R
+    expect(view.getInt16(48, true)).toBe(-0x8000); // -1.0 → min
+    expect(view.getInt16(50, true)).toBe(0);
   });
 });

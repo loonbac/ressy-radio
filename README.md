@@ -1,233 +1,245 @@
-# musica
+# 🎵 Ressy-Radio
 
-Local FLAC player with a Subsonic REST server and Auto-DJ. Built as a
-Tauri 2 desktop shell that hosts the Vite SPA unchanged and runs the
-Rust runtime owning the Subsonic TCP server.
+> Plataforma privada de música en **FLAC** con servidor **Subsonic** embebido, login por **Discord**, análisis de audio del lado del servidor y un **Auto-DJ profesional** que mezcla como si fuera un DJ en vivo.
 
-> **What's here:** PR-1 (Tauri shell) + PR-2..PR-10 (Subsonic server,
-> library analysis, Auto-DJ engine, crossfade/EQ, DJ UI). PR-11 ships
-> `musica-server` (headless), docs, and the E2E smoke evidence.
+Ressy-Radio es una app de reproducción de música construida sobre un mismo código base que corre de dos formas:
 
-## Requirements
+- **App de escritorio** (Tauri + WebView), para uso local.
+- **Web app auto-hospedada** (binario `musica-server` headless), que sirve el reproductor y un servidor Subsonic detrás de un login de Discord. En producción vive en **https://radio.loonbac-dev.moe**.
 
-- Node.js >= 20
-- pnpm >= 9 (npm is **not** supported — supply-chain hardening)
-- Rust toolchain (stable, 1.70+)
-- Linux: `webkit2gtk-4.1` (Tauri WebView backend)
+La estética es un CRT retro tipo "LOON" (verde fósforo, cyan, scanlines) y toda la interfaz está en español.
 
-## Install
+---
+
+## ✨ Características
+
+- **Streaming FLAC nativo** con HTTP Range (seek instantáneo), sin recompresión — siempre máxima calidad.
+- **Servidor Subsonic embebido**: la biblioteca del servidor se expone por la API Subsonic (`/rest/*`), así que también funciona con clientes Subsonic de terceros (Symfonium, DSub, Substreamer…).
+- **Login por Discord (OAuth2)** con verificación de pertenencia a un servidor (guild). Sin membresía, no hay acceso. Página de login con marca propia en vez de rebotar directo a Discord.
+- **Auto-DJ profesional**: no solo encadena canciones, hace *beat-matching*, alineación de frases, arranque en el *drop*, *bass-swap*, barrido de filtro y cola de eco — suena como un remix en tiempo real.
+- **Análisis de audio en el servidor** (DSP real en Rust): BPM, tonalidad musical (Camelot), fase del beat, inicio del *intro* y energía (RMS). Cacheado en SQLite.
+- **Subida de música por usuarios + aprobación de admins**: cualquier usuario sube FLAC; quedan pendientes hasta que un administrador los apruebe (o los rechace con motivo).
+- **Auto-ingesta**: las canciones nuevas se indexan y analizan solas al aparecer en la biblioteca, sin escaneo manual.
+- **Auto-actualización**: el frontend detecta versiones nuevas y muestra un changelog flotante que recarga solo.
+- **Preferencias por usuario persistentes** (Auto-DJ, zoom, volumen, etc.) guardadas en la base de datos por `user_id`.
+- **Ecualizador de 3 bandas + filtros** (LPF, eco/delay) vía Web Audio API.
+- **Bilingüe** (i18n es/en) con cambio de idioma en tiempo de ejecución.
+
+---
+
+## 🏗️ Arquitectura
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│  Navegador / WebView  —  React 19 + Vite + TypeScript + Zustand    │
+│                                                                    │
+│   UI (CRT) · AudioEngine (Web Audio) · Auto-DJ (ejecución audio)   │
+│   SubsonicClient · stores · i18n                                   │
+└───────────────┬──────────────────────────────┬───────────────────┘
+                │ HTTP (cookie de sesión JWT)   │
+                ▼                              ▼
+┌──────────────────────────────────────────────────────────────────┐
+│  musica-server  —  Rust + axum                                     │
+│                                                                    │
+│   /rest/*         API Subsonic (biblioteca, stream, carátulas)     │
+│   /auth/*         OAuth Discord + sesión JWT + gate de guild       │
+│   /api/analysis   BPM/tonalidad/energía (DSP: symphonia + rustfft) │
+│   /api/autodj/next  decisión del Auto-DJ (armonía+tempo+energía)   │
+│   /api/uploads/*  subida FLAC + cola de aprobación de admins       │
+│   /api/prefs      preferencias por usuario                         │
+│   /api/library-version  señal de auto-refresco                     │
+│                                                                    │
+│   ArcSwap<LibraryCache>  ·  SQLite (análisis, prefs, uploads)      │
+└──────────────────────────────────────────────────────────────────┘
+                │
+                ▼
+        /srv/music/library   (archivos FLAC)
+        /srv/music/pending   (staging de subidas)
+```
+
+**Reparto de responsabilidades:** el servidor renderiza/decide todo lo pesado (análisis DSP, elección de la siguiente pista del Auto-DJ); el navegador solo **reproduce** y ejecuta la mezcla de audio. Esto mantiene al cliente ligero y consistente entre dispositivos.
+
+---
+
+## 🧰 Stack tecnológico
+
+**Frontend**
+- React 19 · TypeScript (estricto: `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `noUnusedLocals`)
+- Vite 7 · Zustand (estado) · CSS Modules
+- Web Audio API (EQ, filtros, crossfade, beat-match)
+- Vitest + Testing Library
+- Tauri v2 (`@tauri-apps/api`) para el shell de escritorio
+
+**Backend (`src-tauri/`, binario `musica-server`)**
+- Rust · axum 0.7 · tokio · tower-http
+- `rusqlite` (SQLite *bundled*) para análisis / prefs / uploads
+- `symphonia` (decodificación FLAC) + `rustfft` (chroma/tonalidad)
+- `jsonwebtoken` (sesión HS256) · `reqwest` (OAuth Discord) · `axum-extra` (cookies)
+- `arc-swap` (hot-swap sin locks del cache de biblioteca)
+- `lofty` (metadatos) · `walkdir` (escaneo)
+
+**Infra**
+- Cross-compile a ARM con `cargo-zigbuild` + zig 0.13 (`armv7-unknown-linux-gnueabihf`)
+- `systemd` + `cloudflared` (túnel Cloudflare) para publicar `radio.loonbac-dev.moe`
+
+---
+
+## 📁 Estructura del proyecto
+
+```
+src/                        # Frontend (React)
+  app/                      # controlador de la app, workspace principal
+  components/               # navegación, CRT, comunes
+  features/
+    player/                 # controlador de reproducción, visualizador, Auto-DJ (ejecución)
+    dj/                     # panel DJ, análisis de pista, normalización
+    library/                # tabla de pistas, grilla de álbumes, detalles
+    uploads/                # panel de subida + cola de revisión de admins
+    playlists/ queue/ settings/ update/
+  services/                # AudioEngine, SubsonicClient, uploads, userPrefs, análisis
+  stores/                  # Zustand (player, library)
+  i18n/                    # traducciones es/en
+  types/ utils/ styles/
+
+src-tauri/                  # Backend (Rust)
+  src/
+    lib.rs                  # router web, auto-ingesta, pasadas de análisis
+    auth/                   # OAuth Discord, gate de guild, is_admin, página de login
+    subsonic/               # servidor Subsonic (state, auth, handlers)
+    analysis/               # analyzer (DSP), db (SQLite), queue
+    autodj.rs               # lógica de selección + plan de transición
+    prefs.rs                # preferencias por usuario
+    uploads.rs              # staging, validación FLAC, aprobar/rechazar
+  Cargo.toml                # feature `tauri` (default) vs `--no-default-features` (server)
+
+public/version.json         # fuente única de versión + changelog (auto-update)
+openspec/                   # especificaciones de cambios
+```
+
+---
+
+## 🎧 El Auto-DJ
+
+El Auto-DJ está diseñado para que las transiciones suenen a un DJ real, no a un simple *fade*. La **decisión** vive en el backend (`autodj.rs`, `GET /api/autodj/next`) y la **ejecución de audio** en el navegador (`AudioEngine.crossfadeTo`).
+
+- **Selección armónica**: usa la rueda de Camelot para elegir la siguiente canción compatible en tonalidad, más cercanía de BPM y de energía (evita saltos bruscos).
+- **Beat-matching**: ajusta `playbackRate` (±10 %, con *octave-fold* para tempos lejanos) para calzar los beats.
+- **Alineación de frase / *downbeat***: mezcla con retardo hasta el *downbeat* saliente y arranca la entrante en el *downbeat* de su *intro*.
+- **Bass-swap**: intercambia los graves para que no compitan durante la mezcla.
+- **Barrido de filtro (LPF sweep)** + **cola de eco** en la salida para transiciones limpias.
+
+Los campos de análisis (`bpm`, `key`/`camelot`, `beat_offset`, `intro_start`, `energy`) los calcula el servidor. Al cambiar la salida del analizador, se sube `ANALYZER_VERSION` en `lib.rs` para forzar el re-análisis.
+
+---
+
+## 🔐 Autenticación y permisos
+
+- **OAuth2 de Discord** (scopes `identify` + `guilds`). Tras el callback se emite una **sesión JWT** (HS256) en cookie.
+- **Gate de guild**: solo miembros del servidor de Discord configurado pueden entrar; el resto ve la página de login.
+- **Cookies cross-subdominio** (`Domain=.loonbac-dev.moe`) para que la sesión emitida en `oauth.*` valga en `radio.*`.
+- **Admins**: definidos por IDs de Discord vía la variable `ADMIN_DISCORD_IDS`. `/auth/me` devuelve `isAdmin`, que habilita la cola de revisión de subidas.
+- **Puente web para Subsonic**: `require_auth` acepta la cookie de sesión de Discord, así el SPA llega a `/rest/*` sin credenciales Subsonic aparte.
+
+---
+
+## 📤 Subidas y aprobación
+
+1. Cualquier usuario logueado sube archivos **FLAC** (multipart, validación por *magic bytes* `fLaC`) → quedan en *staging* (`/srv/music/pending`).
+2. Un **admin** ve la cola (`GET /api/uploads`) y puede **aprobar** (mueve el archivo a la biblioteca → se indexa y analiza solo) o **rechazar** (`?reason=`, se le muestra el motivo al usuario).
+3. El usuario sigue el estado de sus propias subidas (pendiente / aprobada / rechazada + motivo) en "Mis subidas".
+
+Los archivos se guardan **tal cual**, sin transcodificar, para no perder calidad.
+
+---
+
+## 🚀 Desarrollo
+
+Requisitos: **Node ≥ 20**, **pnpm ≥ 9** (npm no está soportado), **Rust** (estable, 1.70+). Para el shell de escritorio: dependencias de Tauri (WebKitGTK/GTK en Linux).
 
 ```bash
+# instalar dependencias del frontend
 pnpm install
+
+# frontend en modo dev (Vite, http://localhost:5173)
+pnpm dev
+
+# type-check + build de producción del frontend → dist/
+pnpm build
+
+# tests del frontend
+pnpm test
 ```
 
-This generates `pnpm-lock.yaml` from `package.json`. Do **not** use `npm`
-or `yarn` — the lockfiles will diverge and the security hardening in
-`.npmrc`/`.pnpmrc` will be bypassed.
-
-## Scripts
-
-| Command | What it does |
-|---------|--------------|
-| `pnpm dev` | Vite dev server on `http://localhost:5173` (SPA in browser) |
-| `pnpm tauri dev` | Launches the Tauri shell, which spawns Vite and loads the SPA inside the WebView at `http://localhost:5173` |
-| `pnpm build` | Production SPA build to `dist/` |
-| `pnpm tauri build` | Produces a native desktop binary (and platform bundle on Mac/Windows) |
-| `pnpm test` | Vitest run (648 tests across the SPA + DJ integration) |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `cargo test --manifest-path src-tauri/Cargo.toml` | 114 Rust tests (Subsonic server + library scanner + analysis queue) |
-| `cargo build --bin musica-server --manifest-path src-tauri/Cargo.toml` | Headless Subsonic-only binary (see below) |
-
-## Project layout
-
-```
-src/                  Vite SPA (React 19 + Zustand)
-src-tauri/            Rust shell (Tauri 2)
-  src/main.rs         Binary entrypoint (calls musica_lib::run())
-  src/lib.rs          musica_lib::run() — Tauri Builder
-  src/bin/musica-server.rs   PR-11 headless Subsonic-only binary
-  src/subsonic/       Axum router, auth, handlers, state
-  src/library/        FileScanner + lofty-backed metadata
-  src/analysis/       SQLite queue + essentia.js bridge
-  tauri.conf.json     Shell config (windows, bundle, dev URL)
-  Cargo.toml          Rust deps
-  icons/              Placeholder icons (replace before release)
-openspec/             SDD artifacts for the subsonic-dj-server change
-USER_GUIDE.md         Phone-client setup walkthrough (Symfonium / DSub / Substreamer)
-CHANGELOG.md          Release notes
-```
-
-## Tauri Desktop
-
-The Rust workspace lives in `src-tauri/`. The shell uses the WebView to
-load the Vite SPA:
-
-- **Dev**: Tauri spawns `pnpm dev`, waits for `http://localhost:5173`,
-  and points the WebView there. The shell exposes a Tauri IPC bridge
-  for the Subsonic server, Auto-DJ commands, and the analysis queue.
-- **Build**: Tauri runs `pnpm build` to populate `dist/`, then bundles
-  the production binary that loads the bundled `dist/index.html` via
-  the custom `tauri://` protocol.
-
-### Subsonic server (REST 1.16.1)
-
-The Rust runtime binds a TCP port (default `4533`, fall back through
-`4534`–`4538` if busy) for the Subsonic REST 1.16.1 API. CORS is
-wide-open (`*`) so phone clients on the LAN can hit it without explicit
-allow-listing.
-
-**10 endpoints + 1 phone-toggle custom action** (JSON envelope, all
-under `/rest/*.view`):
-
-| Endpoint | Auth | Notes |
-|----------|------|-------|
-| `ping.view` | none | Liveness probe |
-| `getLicense.view` | none | Always `valid=true` |
-| `getMusicFolders.view` | token | Single folder model (PR-3+ keeps it that way) |
-| `getArtists.view` | token | PR-2 placeholder; per-id endpoints use real data |
-| `getArtist.view?id=…` | token | Artist detail with album list |
-| `getAlbum.view?id=…` | token | Album detail with songs |
-| `getMusicDirectory.view?id=root` | token | Root listing (artists + albums + tracks) |
-| `getSong.view?id=…` | token | Single-track metadata |
-| `getCoverArt.view?id=…` | token | Embedded art; 1×1 PNG fallback when missing |
-| `stream.view?id=…` | token | `Range` aware (200 full / 206 partial / 416 invalid / 404 unknown) |
-| `scrobble.view` | token (POST) | Idempotent within a 5 s window, FIFO drop at 100 |
-| `setAutoDj.view?enabled=…` | token (POST) | **DD7** non-Subsonic custom action — phone-toggleable |
-
-Auth is the Subsonic token scheme: `?u=<user>&t=<token>&s=<salt>&v=1.16.1&c=<client>`,
-where `token = md5(token_secret + salt)`.
-
-### Configuring the Subsonic server
-
-The server reads `~/.config/musica/config.toml` on startup (creating a
-defaults file if missing):
-
-```toml
-library_root = "/home/you/Music"   # FLAC/MP3/OGG/Opus/M4A/WAV root
-user = "musica"                    # Subsonic username clients must present
-token_secret = "change-me"         # Shared secret; clients compute md5(secret + salt)
-cors_origin = "*"                  # Open CORS for LAN clients
-port = 4533                        # Preferred port; 4534–4538 are the fallbacks
-```
-
-The **same `token_secret` value is the password clients enter** in
-Symfonium / DSub / Substreamer / play:Sub. Treat it like a Wi-Fi password
-— anyone on your LAN with the secret can stream your library.
-
-### Finding the URL
-
-When the Tauri app starts:
-
-1. The **dev console** logs `Subsonic server ready on http://localhost:4533`.
-2. The **sidebar QR panel** (`QrServerPanel`) shows the LAN URL as a QR
-   code. Scan it with Symfonium to skip typing.
-3. The SPA calls the `get_subsonic_port` Tauri command on startup and
-   logs the resolved URL.
-
-For LAN clients, use the LAN IP of the host machine
-(`http://192.168.1.X:4533`), not `localhost`.
-
-### Headless `musica-server` binary
-
-If you only want the Subsonic server (no GUI) — useful for a NAS,
-Raspberry Pi, or a headless CI smoke test — build and run:
+**Backend / servidor headless** (sin Tauri, para web/ARM):
 
 ```bash
-cargo build --bin musica-server --manifest-path src-tauri/Cargo.toml
-./src-tauri/target/debug/musica-server   # serves on :4533
+cd src-tauri
+# ejecutar el servidor web (sin WebKit/GTK)
+cargo run --no-default-features --bin musica-server
+# tests de Rust
+cargo test --no-default-features
 ```
 
-This binary runs the **same** axum server the Tauri shell hosts, but
-without the WebView / event loop. It supports every endpoint above,
-including `setAutoDj.view` for phone-toggle. The library scan and CORS
-behaviour are identical.
+**App de escritorio (Tauri):**
 
-### Compatible phone clients
-
-| Client | Platform | Cost | Notes |
-|--------|----------|------|-------|
-| **Symfonium** | Android | Paid (one-time) | Recommended — best Subsonic client, full OpenSubsonic support, gapless playback |
-| **DSub** | Android | Free, open-source | Solid fallback; smaller community than Symfonium |
-| **Substreamer** | iOS | Free (with ads) | Active development, modern UI |
-| **play:Sub** | iOS | Paid (one-time) | Mature Subsonic client, classic UI |
-| **Sublime Music** | Linux desktop | Free | Python client, useful for sanity-checking on the host |
-
-See `USER_GUIDE.md` for step-by-step setup with Symfonium.
-
-## Auto-DJ
-
-Auto-DJ keeps the music going without you picking the next track. It
-reads the **currently playing** track's BPM and Camelot key from the
-local analysis cache, then picks the most-compatible track in the
-queue. The hard rules:
-
-- **Camelot wheel compatibility** — same number, ±1 on the wheel, or
-  the A↔B relative-minor/major pair all score 3 (perfect), 2 (relative),
-  1 (adjacent) or 0 (incompatible).
-- **BPM proximity** — within ±8 % of the current track's tempo is
-  "preferred"; wider deltas still pass but score lower.
-- **Fallback heuristic** — if no compatible track is in the queue,
-  Auto-DJ picks the most-recently-added track that doesn't break
-  playback (silent skip — see below).
-- **Silent skip on incompatible tracks** — when no compatible candidate
-  exists and the queue runs out, the next track is skipped without
-  any toast / banner / audio cue (per the design decision: no
-  warning UX for an empty pool).
-- **Background analysis ≥10 tracks/min** — the Rust worker sweeps the
-  queue recency-first and persists results in SQLite at
-  `~/.config/musica/analysis.sqlite`. Frontend renders
-  `processedCount / queueLength` in the sidebar's `AnalysisStatus`
-  panel.
-
-### Crossfade + 3-band EQ swap
-
-When Auto-DJ is on, the **last 5 s** of the outgoing track crossfades
-into the next track over a configurable window (5–20 s). Over the
-**last 4 s of the outgoing track**, the per-deck 3-band EQ (low shelf
-@ 200 Hz, peaking @ 1 kHz, high shelf @ 4 kHz) ramps from the
-outgoing track's profile to the incoming track's profile, producing a
-"DJ hands-on-the-EQ" shape. Gain and EQ use linear ramps on
-`AudioParam` (`linearRampToValueAtTime`), so the crossfade is sample-
-accurate and survives even if the JS event loop stalls.
-
-### UI controls
-
-- **DjToggle** (sidebar, top of the DJ section) — flips Auto-DJ on/off.
-  Mirrored to the `djStore.isAutoDjEnabled` flag and broadcast to the
-  Rust side via the `dj:auto-dj-changed` event.
-- **CrossfadePreview** — slider that writes `djStore.crossfadeDurationSec`
-  (`playerController.syncAutoDjLeadTime` forwards it to the engine on
-  every change). Range: 5–20 s.
-- **Skip transition** (visible only when Auto-DJ is on) — cancels the
-  in-flight crossfade via `playerController.cancelCurrentCrossfade()`
-  → `CrossfadeCoordinator.cancel()`. The next track's `HTMLAudioElement`
-  keeps playing; the gain + EQ ramps snap back to the pre-crossfade
-  state, producing a hard cut to the new track's flat profile (a
-  "DJ-takeover" gesture).
-- **AnalysisStatus** — `processedCount / queueLength / lastAnalyzed`
-  text, idle placeholder until the first track analyses.
-
-### Phone-toggleable
-
-Auto-DJ can be flipped from any Subsonic client via the custom action:
-
-```
-POST /rest/setAutoDj.view?enabled=true&u=musica&t=<token>&s=<salt>&v=1.16.1&c=symfonium
+```bash
+pnpm tauri dev      # o: cargo tauri dev
+pnpm tauri build    # binario nativo
 ```
 
-Symfonium exposes this as a one-tap custom action under the player
-controls. The Rust handler updates the shared `Arc<RwLock<bool>>`,
-emits `dj:auto-dj-changed`, and the Tauri frontend's listener
-re-renders the sidebar toggle to match.
+---
 
-## Security
+## 📦 Despliegue (web, ARM)
 
-`.npmrc` enforces `engine-strict=true`, `audit-level=high`, and
-disallows loose peer-dep resolution. The pnpm
-`resolution-strategy=highest` ensures security patches bubble up
-automatically within semver ranges.
+El servidor de producción es un equipo ARM que corre el binario `musica-server` bajo `systemd`, publicado por un túnel de Cloudflare.
 
-The Subsonic server has **no built-in rate limiting / brute-force
-protection** in v1.0 — it's intended for trusted LANs. If you expose
-the port on a public interface, put it behind a reverse proxy that
-authenticates at the edge, or rotate `token_secret` regularly.
+1. **Cross-compile** a ARM:
+   ```bash
+   cargo zigbuild --release --no-default-features --bin musica-server \
+     --target armv7-unknown-linux-gnueabihf.2.31
+   ```
+2. **Build del frontend**: `pnpm build` → carpeta `dist/` que el servidor sirve estáticamente.
+3. **systemd**: el servicio arranca `musica-server` con un `EnvironmentFile` (ver variables abajo), escucha en `:8096`, sirve `dist/` y lee la biblioteca de `/srv/music/library`.
+4. **cloudflared**: túnel con ingress `radio.*` (reproductor) y `oauth.*` (callback OAuth) → ambos al puerto del servicio.
+5. **Auto-update**: sube la versión en `public/version.json` en cada despliegue.
+
+### Variables de entorno
+
+Se cargan desde un archivo de entorno **fuera del repo** (nunca commitear secretos):
+
+| Variable | Descripción |
+|---|---|
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Credenciales de la app de Discord |
+| `DISCORD_GUILD_ID` | Guild cuyos miembros tienen acceso |
+| `SESSION_SECRET` | Clave HS256 para firmar la sesión JWT |
+| `COOKIE_DOMAIN` | Dominio de la cookie (ej. `.loonbac-dev.moe`) |
+| `ADMIN_DISCORD_IDS` | IDs de Discord (coma-separados) con rol admin |
+| `OAUTH_REDIRECT_URL` | URL de callback registrada en Discord |
+| `LIBRARY_DIR` | Ruta de la biblioteca (ej. `/srv/music/library`) |
+| `WEB_DIR` | Carpeta `dist/` del frontend |
+
+> ⚠️ **Seguridad:** los secretos (client secret de Discord, `SESSION_SECRET`, etc.) viven solo en el `EnvironmentFile` del servidor. El `.gitignore` excluye `.env`, artefactos de build y estado local; este repositorio no contiene ninguna credencial.
+
+---
+
+## 🌐 API Subsonic (clientes de terceros)
+
+Además del reproductor web, el servidor expone la API **Subsonic REST 1.16.1** bajo `/rest/*.view`, así que puedes usar clientes como **Symfonium** (Android), **DSub**, **Substreamer** (iOS) o **play:Sub**. Endpoints principales: `ping`, `getArtists`, `getArtist`, `getAlbum`, `getMusicDirectory`, `getSong`, `getCoverArt`, `stream` (con soporte `Range`).
+
+---
+
+## 🧪 Calidad
+
+- Frontend: **Vitest** + Testing Library (componentes, stores, controladores, AudioEngine).
+- Backend: `cargo test` (análisis, uploads, autodj, auth, Subsonic).
+- TypeScript estricto y `tsc --noEmit` en el `build`.
+
+---
+
+## 📝 Licencia
+
+Proyecto personal. Todos los derechos reservados salvo indicación contraria.
+
+---
+
+<p align="center"><em>Hecho con ♥ y mucho FLAC — Ressy-Radio</em></p>

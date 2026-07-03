@@ -4,8 +4,6 @@ import type { QueueEntry } from '../queueStore';
 import type { RepeatMode } from '../../types/ui';
 import { useLibraryStore } from '../libraryStore';
 import { useDjStore } from '../djStore';
-import type { Track } from '../../types/music';
-import type { CamelotCode } from '../../services/analysis/camelot';
 
 const initialState = useQueueStore.getState();
 const initialLibraryState = useLibraryStore.getState();
@@ -17,52 +15,6 @@ function resetStore() {
   useDjStore.setState(initialDjState, true);
 }
 
-// ---------------------------------------------------------------------------
-// Fixtures for nextFromAutoDj (PR-8)
-// ---------------------------------------------------------------------------
-
-function makeLibraryTrack(id: string, relativePath: string): Track {
-  return {
-    id,
-    fileRef: {
-      kind: 'file',
-      file: undefined as unknown as File,
-      relativePath,
-      size: 1024,
-      lastModified: 0,
-    },
-    title: id,
-    artists: ['test'],
-    album: 'test',
-    durationSeconds: 180,
-    searchText: id,
-  };
-}
-
-function seedLibraryWithTracks(
-  tracks: ReadonlyArray<{ id: string; path: string }>,
-): void {
-  const tracksById: Record<string, Track> = {};
-  const trackOrder: string[] = [];
-  for (const t of tracks) {
-    tracksById[t.id] = makeLibraryTrack(t.id, t.path);
-    trackOrder.push(t.id);
-  }
-  useLibraryStore.setState({ tracksById, trackOrder } as never);
-}
-
-function recordAnalysis(
-  path: string,
-  bpm: number,
-  camelot: CamelotCode,
-): void {
-  useDjStore.getState().recordAnalysis(path, {
-    bpm,
-    key: camelot, // synthetic
-    camelot,
-    analyzedAt: 0,
-  });
-}
 
 /** Convenience: collect queue entry ids in their stored order. */
 function entryIds(): string[] {
@@ -437,60 +389,4 @@ describe('queueStore', () => {
     expect(s.shuffleOrder.length).toBe(beforeShuffle.length + 2);
   });
 
-  // -----------------------------------------------------------------------
-  // 13. PR-8: nextFromAutoDj
-  // -----------------------------------------------------------------------
-
-  it('nextFromAutoDj picks a compatible candidate and prepends it to the queue', () => {
-    // Library: 3 tracks, all analysed. Current = t1 (8A / 128).
-    // Compatible set: t2 (8A / 128 = perfect). t3 clashes (3A / 200).
-    seedLibraryWithTracks([
-      { id: 't1', path: '/music/t1.flac' },
-      { id: 't2', path: '/music/t2.flac' },
-      { id: 't3', path: '/music/t3.flac' },
-    ]);
-    recordAnalysis('/music/t1.flac', 128, '8A');
-    recordAnalysis('/music/t2.flac', 128, '8A');
-    recordAnalysis('/music/t3.flac', 200, '3A');
-
-    // Seed a queue with t1 as the current track, then advance to put
-    // t1 at the cursor.
-    useQueueStore.getState().seedFromTracks(['t1', 't2', 't3'], 't1');
-    expect(useQueueStore.getState().cursor).toBe(0);
-
-    const next = useQueueStore.getState().nextFromAutoDj('t1');
-    expect(next?.id).toBe('t2');
-
-    // The queue now has the auto-selected entry inserted right after
-    // the cursor (index 1), so the very next `advance()` returns it.
-    const ids = trackIdsInOrder();
-    expect(ids).toContain('t2');
-    expect(useQueueStore.getState().entries.length).toBeGreaterThanOrEqual(4);
-
-    // The auto-DJ entry is tagged `manual` source so the queue
-    // metadata reflects it didn't come from a playlist.
-    const inserted = useQueueStore.getState().entries.find((e) => e.trackId === 't2');
-    expect(inserted?.source).toBe('manual');
-  });
-
-  it('nextFromAutoDj returns null when the current track has no analysis', () => {
-    // Library has a track but its analysis row is missing → engine
-    // can't score anything against it → return null, queue unchanged.
-    seedLibraryWithTracks([
-      { id: 't1', path: '/music/t1.flac' },
-      { id: 't2', path: '/music/t2.flac' },
-    ]);
-    // Only t2 is analysed; t1 is the "current" but unanalysed.
-    recordAnalysis('/music/t2.flac', 128, '8A');
-
-    useQueueStore.getState().seedFromTracks(['t1', 't2'], 't1');
-    const beforeIds = trackIdsInOrder();
-
-    const next = useQueueStore.getState().nextFromAutoDj('t1');
-    expect(next).toBeNull();
-
-    // Queue is unchanged.
-    expect(trackIdsInOrder()).toEqual(beforeIds);
-    expect(useQueueStore.getState().entries.length).toBe(2);
-  });
 });

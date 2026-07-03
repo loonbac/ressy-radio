@@ -1,0 +1,57 @@
+/*
+ * Theme-switch view transition — a diagonal clip-path "wipe" between the light
+ * and dark palettes, driven by the View Transitions API. The theme toggle wraps
+ * the class change in `document.startViewTransition(...)`; these rules style the
+ * captured old/new snapshots.
+ *
+ * When switching TO dark, the <html> gains the `dark` class before the new
+ * snapshot is painted, so `.dark::view-transition-new(root)` reveals with the
+ * dark wipe; switching TO light drops the class and the default rule reveals
+ * with the light wipe. Browsers without the API fall back to an instant swap.
+ */
+::view-transition-group(root) {
+  animation-duration: 0.7s;
+  animation-timing-function: var(--expo-out);
+}
+
+::view-transition-new(root) {
+  animation-name: reveal-light;
+  animation-fill-mode: both;
+}
+
+::view-transition-old(root),
+.dark::view-transition-old(root) {
+  animation: none;
+  animation-fill-mode: both;
+  z-index: -1;
+}
+
+.dark::view-transition-new(root) {
+  animation-name: reveal-dark;
+  animation-fill-mode: both;
+}
+
+@keyframes reveal-dark {
+  from {
+    clip-path: polygon(50% -71%, -50% 71%, -50% 71%, 50% -71%);
+  }
+  to {
+    clip-path: polygon(50% -71%, -50% 71%, 50% 171%, 171% 50%);
+  }
+}
+
+@keyframes reveal-light {
+  from {
+    clip-path: polygon(171% 50%, 50% 171%, 50% 171%, 171% 50%);
+  }
+  to {
+    clip-path: polygon(171% 50%, 50% 171%, -50% 71%, 50% -71%);
+  }
+}
+
+/*
+ * The accent-colour change does NOT use a view transition — it fades via a CSS
+ * `transition` on the registered @property accent tokens (see tokens.css), so
+ * the whole app (including the Settings modal) interpolates the colour live
+ * without dropping the modal's backdrop-filter blur.
+ */

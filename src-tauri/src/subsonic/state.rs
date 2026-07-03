@@ -19,9 +19,16 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use tauri::AppHandle;
-
 use crate::library::LibraryCache;
+
+/// Event-emitter handle stored on `AppState`. It's a real `tauri::AppHandle`
+/// in the desktop build and a unit type in the headless server build, so the
+/// `app_handle: Option<EventEmitter>` field (always `None` on the server) keeps
+/// every `AppState { .. }` constructor compiling unchanged across both builds.
+#[cfg(feature = "tauri")]
+pub type EventEmitter = tauri::AppHandle;
+#[cfg(not(feature = "tauri"))]
+pub type EventEmitter = ();
 
 /// Configuration-derived state shared across all Subsonic handlers.
 #[derive(Clone)]
@@ -35,8 +42,10 @@ pub struct AppState {
     pub token_secret: String,
     /// CORS origin. `"*"` permits LAN clients without explicit allow-list.
     pub cors_origin: String,
-    /// In-memory library cache. Shared read-only across handlers.
-    pub library: Arc<LibraryCache>,
+    /// In-memory library cache, hot-swappable: a background rescan replaces it
+    /// (via `ArcSwap`) when new music is uploaded, with zero handler downtime.
+    /// Handlers read a consistent snapshot with `state.library.load()`.
+    pub library: Arc<arc_swap::ArcSwap<LibraryCache>>,
     /// PR-4: in-memory scrobble buffer (last 100 plays, FIFO drop,
     /// dedup on `(track_id, played_at)`).
     pub scrobble_buffer: crate::subsonic::handlers::scrobble::ScrobbleBuffer,
@@ -48,9 +57,9 @@ pub struct AppState {
     /// separate process so we don't bother with cross-invalidation —
     /// the cache holds weak references through the cover id keys).
     pub cover_cache: Arc<RwLock<HashMap<String, CachedPicture>>>,
-    /// PR-4: optional Tauri handle for emitting events from handlers.
-    /// `None` in tests (which don't run inside the Tauri runtime).
-    pub app_handle: Option<AppHandle>,
+    /// Optional event-emitter handle for emitting events from handlers.
+    /// `None` in tests and always `None` in the headless server build.
+    pub app_handle: Option<EventEmitter>,
 }
 
 /// A cached picture extracted from an embedded tag. Stored in
@@ -79,10 +88,10 @@ impl AppState {
     ) -> Arc<Self> {
         Arc::new(Self {
             library_root: config.library_root.clone(),
+            library: Arc::new(arc_swap::ArcSwap::from(library)),
             user: config.user.clone(),
             token_secret: config.token_secret.clone(),
             cors_origin: config.cors_origin.clone(),
-            library,
             scrobble_buffer: crate::subsonic::handlers::scrobble::ScrobbleBuffer::new(),
             auto_dj_enabled: Arc::new(RwLock::new(false)),
             cover_cache: Arc::new(RwLock::new(HashMap::new())),

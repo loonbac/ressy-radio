@@ -156,6 +156,34 @@ describe('playerController', () => {
   });
 
   // -------------------------------------------------------------------------
+  // playAllShuffled
+  // -------------------------------------------------------------------------
+  it('playAllShuffled seeds the whole set, turns shuffle on, and plays', async () => {
+    seedTracks(['track-1', 'track-2', 'track-3']);
+
+    await playerController.playAllShuffled(['track-1', 'track-2', 'track-3']);
+
+    const queue = useQueueStore.getState();
+    // Every track is queued …
+    expect(queue.entries.map((e) => e.trackId).sort()).toEqual([
+      'track-1',
+      'track-2',
+      'track-3',
+    ]);
+    // … shuffle is enabled …
+    expect(queue.shuffleEnabled).toBe(true);
+    // … a track is current and playback started.
+    expect(usePlayerStore.getState().currentTrackId).toBeDefined();
+    expect(engineMock.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('playAllShuffled is a no-op on an empty set', async () => {
+    await playerController.playAllShuffled([]);
+    expect(engineMock.play).not.toHaveBeenCalled();
+    expect(useQueueStore.getState().entries).toHaveLength(0);
+  });
+
+  // -------------------------------------------------------------------------
   // playPlaylist
   // -------------------------------------------------------------------------
   it('playPlaylist seeds the queue from the playlist and calls engine.play on the first track', async () => {
@@ -235,8 +263,23 @@ describe('playerController', () => {
     expect(engineMock.pause).not.toHaveBeenCalled();
   });
 
-  it('togglePlayPause is a no-op in non-playing, non-paused states', () => {
-    const states = ['idle', 'loading', 'buffering', 'ended', 'error', 'unsupported'] as const;
+  it('togglePlayPause pauses from active states (buffering / loading), not just playing', () => {
+    // The <audio> element fires 'waiting' during FLAC decode, flipping the
+    // store to 'buffering'. A pause click in that window must still pause —
+    // previously it was a silent no-op, which made pausing feel laggy.
+    const activeStates = ['buffering', 'loading'] as const;
+    for (const state of activeStates) {
+      usePlayerStore.getState().setPlaybackState(state);
+      engineMock.pause.mockClear();
+      engineMock.resume.mockClear();
+      playerController.togglePlayPause();
+      expect(engineMock.pause).toHaveBeenCalledTimes(1);
+      expect(engineMock.resume).not.toHaveBeenCalled();
+    }
+  });
+
+  it('togglePlayPause is a no-op in genuinely stopped states', () => {
+    const states = ['idle', 'ended', 'error', 'unsupported'] as const;
     for (const state of states) {
       usePlayerStore.getState().setPlaybackState(state);
       engineMock.pause.mockClear();

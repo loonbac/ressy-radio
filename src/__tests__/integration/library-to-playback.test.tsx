@@ -58,12 +58,13 @@ describe('App Integration', () => {
 
     const nav = within(sidebar).getByTestId('navigation-sidebar-nav');
     const items = within(nav).getAllByTestId('navigation-sidebar-item');
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
     expect(items.map((el) => el.getAttribute('data-section'))).toEqual([
       'library',
       'artists',
       'albums',
       'playlists',
+      'uploads',
     ]);
   });
 

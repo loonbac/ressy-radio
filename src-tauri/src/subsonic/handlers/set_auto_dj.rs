@@ -25,6 +25,7 @@ use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
+#[cfg(feature = "tauri")]
 use tauri::Emitter;
 
 use crate::subsonic::response::ok;
@@ -74,6 +75,9 @@ pub async fn set_auto_dj(
     }
     tracing::info!("setAutoDj: auto-dj now {}", if new_val { "enabled" } else { "disabled" });
 
+    // Event emission is Tauri-only (desktop shell). In headless/server builds
+    // there's no frontend to notify; phone clients poll via getArtists etc.
+    #[cfg(feature = "tauri")]
     if let Some(handle) = state.app_handle.as_ref() {
         let _ = handle.emit("dj:auto-dj-changed", json!({ "enabled": new_val }));
     }

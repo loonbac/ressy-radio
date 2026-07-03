@@ -1,13 +1,12 @@
 import CrtFrame from './components/crt/CrtFrame';
 import AppShell from './app/AppShell';
 import NavigationSidebar from './components/navigation/NavigationSidebar';
-import DjSidebarSection from './features/dj/components/DjSidebarSection';
 import MainWorkspace from './app/MainWorkspace';
 import LibraryWorkspace from './features/library/components/LibraryWorkspace';
 import PlaylistWorkspace from './features/playlists/components/PlaylistWorkspace';
 import QueuePanel from './features/queue/components/QueuePanel';
 import NowPlayingBar from './features/player/components/NowPlayingBar';
-import VisualizerPanel from './features/player/components/VisualizerPanel';
+import UpdateGate from './features/update/UpdateModal';
 import { useAppController } from './app/useAppController';
 
 /**
@@ -47,11 +46,9 @@ function App() {
   // Destructure the `T | undefined` optional fields out of each bag so we can
   // conditionally spread only when a value is present. Everything else flows
   // through via the `...rest` object.
-  const { sourceLabel: navSourceLabel, ...navRest } = navProps;
   const {
     selectedTrackId: libSelectedTrackId,
     error: libError,
-    sourceLabel: libSourceLabel,
     ...libraryRest
   } = libraryProps;
   const { selectedPlaylist, ...playlistRest } = playlistProps;
@@ -59,14 +56,9 @@ function App() {
 
   return (
     <CrtFrame>
+      <UpdateGate />
       <AppShell
-        sidebar={
-          <NavigationSidebar
-            {...navRest}
-            {...(navSourceLabel !== undefined ? { sourceLabel: navSourceLabel } : {})}
-            djSection={<DjSidebarSection />}
-          />
-        }
+        sidebar={<NavigationSidebar {...navProps} />}
         main={
           <MainWorkspace
             activeSection={activeSection}
@@ -77,7 +69,6 @@ function App() {
                   ? { selectedTrackId: libSelectedTrackId }
                   : {})}
                 {...(libError !== undefined ? { error: libError } : {})}
-                {...(libSourceLabel !== undefined ? { sourceLabel: libSourceLabel } : {})}
               />
             }
             playlistWorkspace={
@@ -92,16 +83,20 @@ function App() {
               queueProps.visible ? <QueuePanel {...queueProps} /> : null
             }
         player={
-          <>
-            <VisualizerPanel {...visualizerProps} />
-            <NowPlayingBar
-              {...playerRest}
-              {...(track !== undefined ? { track } : {})}
-              {...(compatibilityMessage !== undefined
-                ? { compatibilityMessage }
-                : {})}
-            />
-          </>
+          // The audio visualizer is now overlaid on the now-playing artwork
+          // inside NowPlayingBar (it only renders once a track is loaded and
+          // only animates while playing), so the player slot no longer hosts a
+          // separate full-width visualizer strip. We forward the analyser +
+          // reduced-motion flag from `visualizerProps` into the bar.
+          <NowPlayingBar
+            {...playerRest}
+            {...(track !== undefined ? { track } : {})}
+            {...(compatibilityMessage !== undefined
+              ? { compatibilityMessage }
+              : {})}
+            analyser={visualizerProps.analyser}
+            reducedMotion={visualizerProps.reducedMotion}
+          />
         }
       />
     </CrtFrame>

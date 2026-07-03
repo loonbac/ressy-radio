@@ -1,0 +1,82 @@
+/*
+ * Design tokens — Spotify-like neutral dark theme with the LOON cyan accent
+ * preserved as the single brand colour.
+ *
+ * Philosophy (changed from the original LOON CRT rice theme):
+ *   - Neutral dark-grey surface stack (#121212 → #282828) like Spotify,
+ *     instead of the near-black #09080a + green-phosphor everything.
+ *   - One accent (cyan/green) used sparingly for active/playing/primary
+ *     affordances, not as the colour of every label.
+ *   - Sans-serif (Inter) for all prose and UI chrome; monospace kept ONLY
+ *     for numeric readouts (time, BPM, percentages, counts).
+ *   - Borders are subtle and mostly replaced by surface elevation.
+ *   - CRT scanline / vignette / flicker are dialled to ~0 (kept as tokens so
+ *     the overlay components still resolve, but they no longer add noise).
+ *
+ * Every CSS file consumes these custom properties; nothing else redefines
+ * them. Component theming composes these variables.
+ */
+
+/*
+ * Register the accent colour tokens as typed custom properties so a plain CSS
+ * `transition` can INTERPOLATE them. Changing the accent (in Settings) then
+ * fades every element that uses it — live, in the real DOM — instead of a
+ * snapshot cross-fade. This keeps `backdrop-filter` (the Settings blur) intact,
+ * which a View Transition would drop from its snapshot on WebKit.
+ */
+@property --color-cyan {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #66ffcc;
+}
+@property --color-dark-cyan {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1a8c6e;
+}
+@property --color-accent-soft {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(102, 255, 204, 0.12);
+}
+
+:root {
+  /* Interpolate accent-colour changes (see @property above). Because these
+     custom properties inherit, the whole app fades to the new accent together. */
+  transition: --color-cyan 0.45s ease, --color-dark-cyan 0.45s ease,
+    --color-accent-soft 0.45s ease;
+
+  /*
+   * COLOUR TOKENS LIVE IN THE THEME FILES, not here:
+   *   - src/styles/themes/light.css  →  :root         (light palette, default)
+   *   - src/styles/themes/dark.css   →  :root.dark     (dark palette)
+   * The `.dark` class on <html> selects the dark palette; its absence = light.
+   * Everything below is theme-independent (fonts, radii, shell dims, easing).
+   */
+
+  /* Typography. */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* CRT effect primitives — dialled to ~0 for the clean theme. The overlay
+     components still read these tokens, so keeping them avoids undefined-var
+     fallbacks; the values just no longer paint visible noise. */
+  --crt-scanline-opacity: 0;
+  --crt-vignette-opacity: 0;
+  --crt-flicker-opacity: 0;
+  --crt-glow-cyan: 0 0 14px -6px var(--color-cyan);
+  --crt-glow-green: 0 0 16px -6px var(--color-crt);
+
+  /* Radii — rounder, Spotify-like. */
+  --card-radius: 0.5rem;
+  --control-radius: 0.375rem;
+  --pill-radius: 500px;
+
+  /* App shell dimensions. Consumed by layout.css / AppShell.module.css. */
+  --shell-sidebar-width: 16rem;
+  --shell-player-height: 6.5rem;
+
+  /* Easing — used by the theme-switch view transition (themes/transition.css). */
+  --expo-out: cubic-bezier(0.16, 1, 0.3, 1);
+}

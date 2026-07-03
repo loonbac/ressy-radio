@@ -1,0 +1,76 @@
+/*
+ * CRT — scanline and vignette utility classes.
+ *
+ * CrtOverlay.tsx uses its own CSS module (crt.module.css) for the
+ * compositor-friendly variant of these effects, but consumers that need the
+ * same gradient over a non-fixed element (e.g. an artwork card with a local
+ * CRT tint) can apply the utility classes declared here directly.
+ *
+ * The gradients intentionally mirror the LOON Svelte reference:
+ *   - scanlines: 3 px repeating cycle (2 px clear, 1 px @ --crt-scanline-opacity)
+ *   - vignette:  radial from transparent at the center to opaque black at the edge
+ */
+.crt-scanlines {
+  position: relative;
+}
+
+.crt-scanlines::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, var(--crt-scanline-opacity)) 3px,
+    rgba(0, 0, 0, var(--crt-scanline-opacity)) 3px
+  );
+}
+
+.crt-vignette {
+  position: relative;
+}
+
+.crt-vignette::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0) 55%,
+    rgba(0, 0, 0, var(--crt-vignette-opacity)) 100%
+  );
+}
+
+/* Combined helper — applies both layers via stacked pseudo-elements. */
+.crt-effect {
+  position: relative;
+}
+
+.crt-effect::before,
+.crt-effect::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.crt-effect::before {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, var(--crt-scanline-opacity)) 3px,
+    rgba(0, 0, 0, var(--crt-scanline-opacity)) 3px
+  );
+}
+
+.crt-effect::after {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0) 55%,
+    rgba(0, 0, 0, var(--crt-vignette-opacity)) 100%
+  );
+}

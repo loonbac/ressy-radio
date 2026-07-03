@@ -142,7 +142,7 @@ pub async fn scrobble(
             .unwrap_or(0),
     };
 
-    if !state.library.track(&id).is_some() {
+    if !state.library.load().track(&id).is_some() {
         tracing::warn!("scrobble: unknown track id {} (still accepting)", id);
     }
 

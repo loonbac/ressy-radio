@@ -87,21 +87,20 @@ pub async fn get_cover_art(
     // Cache miss: extract from the underlying file(s).
     let extracted = match id {
         track if track.starts_with("tr-") => {
-            state.library.track(track).and_then(|t| {
+            state.library.load().track(track).and_then(|t| {
                 extract_picture_from_path(&t.path)
             })
         }
-        album if album.starts_with("al-") => state
-            .library
-            .album(album)
-            .and_then(|a| {
+        album if album.starts_with("al-") => {
+            let library = state.library.load();
+            library.album(album).and_then(|a| {
                 a.track_ids.iter().find_map(|tid| {
-                    state
-                        .library
+                    library
                         .track(tid)
                         .and_then(|t| extract_picture_from_path(&t.path))
                 })
-            }),
+            })
+        }
         _ => None,
     };
 

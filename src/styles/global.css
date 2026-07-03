@@ -1,0 +1,92 @@
+/*
+ * Global resets and base typography for the LOON rice desktop.
+ *
+ * Tokens are imported first so every selector below can resolve them.
+ * Layout/motion/crt utility layers are NOT imported here; they are imported
+ * by the components that own them (AppShell.module.css, CrtFrame, etc.) so
+ * the cascade order is explicit and reviewable.
+ */
+@import './tokens.css';
+/* Motion keyframes (crt-flicker / crt-phosphor-pulse / crt-bar-idle) — imported
+   here so the `@keyframes crt-flicker` rule referenced by `crt.module.css`
+   resolves globally. Without this import the flicker layer animates against
+   an undefined keyframe name and silently no-ops in production CSS. */
+@import './motion.css';
+/* Colour palettes. light.css defines the default (:root) palette; dark.css
+   overrides it under :root.dark. Import light first, then dark. */
+@import './themes/light.css';
+@import './themes/dark.css';
+/* Theme-switch view-transition animation (clip-path wipe). */
+@import './themes/transition.css';
+
+html {
+  /* 14px base is intentional — the original 21.28px was tuned for the LOON
+     rice-desktop screenshot at a specific viewport and makes every `rem`
+     in the design tokens (sidebar width, player height, paddings, font
+     sizes) far too large for a real interactive app. */
+  font-size: 14px;
+  /* `color-scheme` is set per theme (themes/light.css / themes/dark.css) so
+     native controls (number-input spinners, scrollbars, autofill) match the
+     active palette. */
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  /* Sans-serif (Inter) is the default UI typeface now. Monospace is opt-in
+     per component, reserved for numeric readouts (time / BPM / counts). */
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  /* Prevent the decorative CRT overlay from being clipped by an overflow
+     rule higher in the cascade. */
+  overflow-x: hidden;
+}
+
+/* Visible focus ring — keyboard users only. */
+:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+/* Scrollbar styling — keep the desktop feel inside scrollable panels. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-taupe) var(--color-bg);
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--color-bg);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--color-taupe);
+  border-radius: var(--control-radius);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-cyan);
+}
+
+/* Honor user preference: kill the CRT flicker and any non-essential motion.
+   Mirrors the LOON web app.css guard so behavior is identical on both. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -1,9 +1,6 @@
 import { create } from 'zustand';
 import type { RepeatMode } from '../types/ui';
 import { createId } from '../utils/ids';
-import { useDjStore } from './djStore';
-import { useLibraryStore } from './libraryStore';
-import { AutoDjEngine, type AnalyzedTrack } from '../services/autoDj/engine';
 
 // ---------------------------------------------------------------------------
 // Queue entry
@@ -47,15 +44,6 @@ export interface QueueStore {
   setShuffle: (enabled: boolean) => void;
   rebuildShuffleOrder: () => void;
   setVisible: (visible: boolean) => void;
-  /**
-   * Auto-DJ selection. Reads `djStore.analysisByPath` for the current
-   * track + candidate metadata, projects `libraryStore.tracksById`
-   * into `AnalyzedTrack[]`, runs `AutoDjEngine.selectNext`, and on
-   * success prepends the chosen track to the queue (so the next
-   * `advance()` lands on it). Returns the chosen `AnalyzedTrack`, or
-   * `null` if the engine had nothing playable.
-   */
-  nextFromAutoDj: (currentTrackId: string) => AnalyzedTrack | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -346,122 +334,11 @@ export const useQueueStore = create<QueueStore>((set, get) => ({
   setVisible(visible) {
     set({ visible });
   },
-
-  /**
-   * Auto-DJ next-track selection.
-   *
-   * Steps:
-   *   1. Resolve the `current` track from `libraryStore` and look up its
-   *      analysis record (if any) in `djStore.analysisByPath`. If the
-   *      current track has no analysis, the engine can't score anything
-   *      against it — return `null`.
-   *   2. Build the candidate pool: every library track with an
-   *      analysis record, projected into `AnalyzedTrack` (bpm +
-   *      camelot attached).
-   *   3. Run `AutoDjEngine.selectNext(current)`. Returns the chosen
-   *      track or `null`.
-   *   4. On a hit, prepend a new `QueueEntry` to `entries` so the
-   *      next `advance()` lands on it. We *prepend* rather than
-   *      *append* so the user-visible queue order remains coherent —
-   *      the crossfade coordinator (PR-9) will then schedule the
-   *      transition without re-shuffling the user's manual queue.
-   *
-   * Note on sources: the `analysisByPath` keys are track paths
-   * (because that's what the Rust analysis queue emits), but the
-   * `libraryStore` keys by `Track.id`. We resolve the path→id map
-   * lazily inside this method via the helper below. PR-10 will
-   * likely add a dedicated `path` field on `Track` so the join
-   * becomes O(1).
-   */
-  nextFromAutoDj(currentTrackId) {
-    const library = useLibraryStore.getState();
-    const dj = useDjStore.getState();
-
-    const currentTrack = library.tracksById[currentTrackId];
-    if (!currentTrack) return null;
-
-    const currentAnalysis = findAnalysisForTrack(currentTrack, dj.analysisByPath);
-    if (!currentAnalysis) return null;
-
-    const current: AnalyzedTrack = {
-      ...currentTrack,
-      bpm: currentAnalysis.bpm,
-      camelot: currentAnalysis.camelot,
-    };
-
-    const pool: AnalyzedTrack[] = [];
-    for (const id of library.trackOrder) {
-      const t = library.tracksById[id];
-      if (!t) continue;
-      const a = findAnalysisForTrack(t, dj.analysisByPath);
-      if (!a) continue;
-      pool.push({ ...t, bpm: a.bpm, camelot: a.camelot });
-    }
-
-    const engine = new AutoDjEngine(pool);
-    const next = engine.selectNext(current);
-    if (!next) return null;
-
-    // Prepend a manual-source entry right after the cursor (i.e. at
-    // the head of the upcoming playback), so the very next
-    // `advance()` returns it.
-    const entry: QueueEntry = {
-      id: createId('q'),
-      trackId: next.id,
-      source: 'manual',
-      enqueuedAt: Date.now(),
-    };
-    set((prev) => {
-      const insertAt = prev.cursor >= 0 ? prev.cursor + 1 : 0;
-      const entries = [...prev.entries];
-      entries.splice(insertAt, 0, entry);
-      return { entries };
-    });
-
-    return next;
-  },
 }));
 
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Best-effort join from a `Track` to its analysis row.
- *
- * The Rust analysis queue keys rows by `track_path`, but the SPA
- * indexes tracks by `Track.id`. There is no `path` field on `Track`
- * yet (PR-10 will add one), so for now we approximate by:
- *   1. matching `analysisByPath` against `Track.id` (works for any
- *      caller that already uses the id as the path — common in
- *      tests and in the dev-mode synthetic extractor), and
- *   2. matching by suffix (`path.endsWith(relativePath)`) against
- *      `Track.fileRef.relativePath` (the common production shape).
- *
- * Returns the first match, or `undefined` if neither strategy hits.
- */
-function findAnalysisForTrack(
-  track: { id: string; fileRef: { relativePath: string } },
-  analysisByPath: Record<string, { bpm: number; key: string; camelot: import('../services/analysis/camelot').CamelotCode; analyzedAt: number }>,
-):
-  | { bpm: number; key: string; camelot: import('../services/analysis/camelot').CamelotCode; analyzedAt: number }
-  | undefined {
-  // Strategy 1: direct id match.
-  const direct = analysisByPath[track.id];
-  if (direct) return direct;
-
-  // Strategy 2: path-suffix match. The Rust side stores the full
-  // filesystem path; the SPA stores just the basename or a relative
-  // path in `fileRef.relativePath`. A suffix match works for both
-  // common shapes without false positives in normal usage (two
-  // distinct tracks rarely share the same basename+parent).
-  const rel = track.fileRef.relativePath;
-  if (!rel) return undefined;
-  for (const [path, record] of Object.entries(analysisByPath)) {
-    if (path.endsWith(rel)) return record;
-  }
-  return undefined;
-}
 
 // Expose the shuffle helper for tests that want to assert determinism.
 export const __test__ = { shuffle };

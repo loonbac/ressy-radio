@@ -154,6 +154,13 @@ export function useAudioEngine(): { analyser: AnalyserNode | null } {
     // double-fire the effect; see the ref guard above).
     void engine.initializeAfterGesture().then(() => {
       setAnalyser(engine.getAnalyser());
+      // Push the persisted volume / mute into the engine now that the
+      // AudioContext (and master gain) exist. Without this the master gain
+      // stays at its default (unity) while the UI shows the restored level —
+      // so the first playback would be louder than the slider indicates.
+      const player = usePlayerStore.getState();
+      engine.setVolume(player.volume);
+      engine.setMuted(player.muted);
       // PR-9: now that the AudioContext is up, sync the Auto-DJ
       // lead time so the `onTrackEnding` event has the right
       // window. Safe to call repeatedly (the engine just stores a

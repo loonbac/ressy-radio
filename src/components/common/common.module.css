@@ -1,0 +1,702 @@
+/*
+ * Common leaf components — Button / IconButton / Card / ArtworkImage /
+ * EmptyState / StatusPanel.
+ *
+ * Every selector consumes LOON tokens from src/styles/tokens.css. No raw
+ * colors, no per-component redefinitions. Mirrors the LOON Svelte references
+ * (Btn.svelte, Card.svelte, CoreBar.svelte) and the design §6 contract.
+ */
+
+/* ------------------------------------------------------------------ *
+ * Button / IconButton                                                *
+ * ------------------------------------------------------------------ */
+
+.btn {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  color: #0a0a0a;
+  background: var(--color-cyan);
+  border: 1px solid transparent;
+  padding: 0.5em 0.9em;
+  border-radius: var(--pill-radius);
+  transition: 0.14s ease;
+  text-decoration: none;
+  display: inline-block;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.btn:hover {
+  filter: brightness(1.08);
+  transform: scale(1.02);
+}
+
+.btn:active {
+  transform: scale(1);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn:disabled:hover {
+  filter: none;
+  transform: none;
+}
+
+/* Ghost variant — transparent surface, secondary text, subtle hover fill. */
+.btnGhost {
+  background: transparent;
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+}
+
+.btnGhost:hover {
+  background: var(--color-card-hover-bg);
+  filter: none;
+  transform: none;
+}
+
+.btnGhost:disabled:hover {
+  background: transparent;
+  border-color: var(--color-border);
+}
+
+/* Danger variant — red fill on hover for a readable destructive action. */
+.btnDanger:hover {
+  color: #0a0a0a;
+  background: var(--color-red);
+  border-color: transparent;
+}
+
+.btnDanger:disabled:hover {
+  color: #0a0a0a;
+  background: var(--color-cyan);
+  border-color: transparent;
+}
+
+/* IconButton — square/compact variant for transport and inline icon actions.
+   Not a filled pill: transparent surface, secondary text, control radius. */
+.iconButton {
+  composes: btn;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4em;
+  width: 2em;
+  height: 2em;
+  line-height: 1;
+  background: transparent;
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+  border-radius: var(--control-radius);
+}
+
+.iconButton:hover {
+  color: var(--color-cyan);
+  background: var(--color-card-hover-bg);
+  filter: none;
+  transform: none;
+}
+
+.iconButton svg {
+  display: block;
+}
+
+/* ------------------------------------------------------------------ *
+ * Card                                                               *
+ * ------------------------------------------------------------------ */
+
+.card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--card-radius);
+  padding: 0.8125rem;
+  background: var(--color-card-bg);
+  position: relative;
+  overflow: hidden;
+  transition: 0.15s ease;
+}
+
+.cardHoverable:hover {
+  transform: translateY(-0.125rem);
+  border-color: var(--color-cyan);
+}
+
+.cardTitle {
+  font-family: var(--font-sans);
+  font-size: 0.65625rem;
+  letter-spacing: 0.04em;
+  color: var(--color-cyan);
+  margin-bottom: 0.25rem;
+}
+
+.cardBody {
+  /* No-op wrapper to keep title and body distinct for layouts that need them. */
+}
+
+/* ------------------------------------------------------------------ *
+ * Icon                                                               *
+ * ------------------------------------------------------------------ */
+
+/* Shared alignment rule for every <Icon /> — inline-block so icons sit on
+   the text baseline, vertical-align middle so they line up with surrounding
+   text, flex-shrink 0 so flex parents can't squash them. */
+.icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+/* ------------------------------------------------------------------ *
+ * ArtworkImage                                                       *
+ * ------------------------------------------------------------------ */
+
+.artwork {
+  display: block;
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  background: var(--color-card-bg);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.artworkThumb {
+  width: 48px;
+  height: 48px;
+  aspect-ratio: 1 / 1;
+}
+
+.artworkMedium {
+  width: 160px;
+  height: 160px;
+  aspect-ratio: 1 / 1;
+}
+
+.artworkLarge {
+  width: 300px;
+  height: 300px;
+  aspect-ratio: 1 / 1;
+}
+
+.artworkImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Placeholder — when no artwork is available, render a music-note glyph on a
+   dark card surface with a subtle cyan radial gradient so it reads as an
+   intentional "no artwork" state rather than a broken image. */
+.artworkPlaceholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(
+      circle at center,
+      rgba(102, 255, 204, 0.08) 0%,
+      rgba(102, 255, 204, 0) 70%
+    ),
+    linear-gradient(135deg, var(--color-card-bg) 0%, var(--color-card-hover-bg) 100%);
+  color: var(--color-dark-cyan);
+  font-size: 1.5em;
+  line-height: 1;
+  user-select: none;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Faint horizontal scanline texture inside the placeholder so it visually
+   matches the LOON CRT surface treatment applied elsewhere. */
+.artworkPlaceholder::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0,
+    rgba(0, 0, 0, 0) 3px,
+    rgba(0, 0, 0, 0.04) 3px,
+    rgba(0, 0, 0, 0.04) 4px
+  );
+  pointer-events: none;
+}
+
+.artworkThumb .artworkPlaceholder {
+  font-size: 1.25em;
+}
+
+.artworkLarge .artworkPlaceholder {
+  font-size: 3em;
+  color: var(--color-cyan);
+}
+
+/* ------------------------------------------------------------------ *
+ * EmptyState                                                         *
+ * ------------------------------------------------------------------ */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--color-beige);
+}
+
+.emptyStateHero {
+  /* Hero variant: more breathing room, bigger title, intentional visual
+     weight. Activated by passing an `icon` prop. */
+  gap: 1rem;
+  padding: 3rem 2rem;
+}
+
+.emptyStateIconHalo {
+  width: 5rem;
+  height: 5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--color-dark-cyan);
+  background: radial-gradient(
+    circle at center,
+    rgba(102, 255, 204, 0.12) 0%,
+    rgba(102, 255, 204, 0) 70%
+  );
+  color: var(--color-cyan);
+  margin-bottom: 0.25rem;
+}
+
+.emptyStateTitle {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  color: var(--color-beige);
+  margin: 0;
+}
+
+.emptyStateHero .emptyStateTitle {
+  font-size: 1.125rem;
+  color: var(--color-cyan);
+  font-weight: 500;
+}
+
+.emptyStateHint {
+  font-size: 0.75rem;
+  color: var(--color-taupe);
+  margin: 0;
+  max-width: 28rem;
+}
+
+.emptyStateHero .emptyStateHint {
+  font-size: 0.875rem;
+  color: var(--color-beige);
+  max-width: 32rem;
+  line-height: 1.5;
+}
+
+.emptyStateActions {
+  display: inline-flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ------------------------------------------------------------------ *
+ * OnboardingEmptyState (PR-13 UI polish)                              *
+ * ------------------------------------------------------------------ *
+ * The first-launch hero for the library surface: a 56px library icon,
+ * big LOON title, subtitle, three numbered steps, and a primary CTA.
+ * Lives next to EmptyState in the same module so the visual language
+ * stays consistent (cyan hero halo + monospace + taupe borders). */
+
+.onboarding {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 1.25rem;
+  padding: 3rem 2rem;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.onboardingHero {
+  width: 6rem;
+  height: 6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--color-dark-cyan);
+  background: radial-gradient(
+    circle at center,
+    rgba(102, 255, 204, 0.18) 0%,
+    rgba(102, 255, 204, 0) 70%
+  );
+  color: var(--color-cyan);
+  /* Clip an optional hero image to the circular halo. */
+  overflow: hidden;
+}
+
+/* Hero mascot image — fills the circular halo, framed on the face/headphones. */
+.onboardingHeroImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 50%;
+}
+
+.onboardingTitle {
+  font-family: var(--font-sans);
+  font-size: 1.25rem;
+  color: var(--color-cyan);
+  margin: 0;
+  font-weight: 500;
+}
+
+.onboardingSubtitle {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  color: var(--color-beige);
+  margin: 0;
+  max-width: 32rem;
+  line-height: 1.5;
+}
+
+.onboardingSteps {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 32rem;
+  text-align: left;
+}
+
+.onboardingStep {
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.875rem;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--card-radius);
+  transition: 0.14s ease;
+}
+
+.onboardingStep:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-card-hover-bg);
+}
+
+.onboardingStepNumber {
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-cyan);
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-dark-cyan);
+  border-radius: 50%;
+  line-height: 1;
+}
+
+.onboardingStepBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.onboardingStepLabel {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-beige);
+  margin: 0 0 0.2rem 0;
+}
+
+.onboardingStepDescription {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--color-taupe);
+  margin: 0;
+  line-height: 1.45;
+}
+
+.onboardingActions {
+  display: inline-flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ------------------------------------------------------------------ *
+ * StatusPanel                                                        *
+ * ------------------------------------------------------------------ */
+
+.statusPanel {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8125rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--card-radius);
+  background: var(--color-card-bg);
+  color: var(--color-beige);
+}
+
+.statusPanelAccent {
+  /* The left accent stripe is a colored block; kind modifiers override
+     its background and the message color. */
+  width: 0.4rem;
+  align-self: stretch;
+  flex-shrink: 0;
+  border-radius: var(--control-radius);
+}
+
+.statusPanelKind {
+  /* Default — info. Color tokens override per-kind. */
+  background: var(--color-cyan);
+}
+
+.statusPanelMessage {
+  flex: 1 1 auto;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.statusPanelKindInfo .statusPanelKind,
+.statusPanelKindLoading .statusPanelKind {
+  background: var(--color-cyan);
+}
+
+.statusPanelKindEmpty .statusPanelKind {
+  background: var(--color-beige);
+}
+
+.statusPanelKindError .statusPanelKind {
+  background: var(--color-red);
+}
+
+.statusPanelKindUnsupported .statusPanelKind {
+  background: var(--color-yellow);
+}
+
+.statusPanelKindSuccess .statusPanelKind {
+  background: var(--color-green);
+}
+
+.statusPanelIcon {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: inherit;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid currentColor;
+  border-radius: var(--control-radius);
+  flex-shrink: 0;
+}
+
+.statusPanelKindInfo .statusPanelIcon,
+.statusPanelKindLoading .statusPanelIcon {
+  color: var(--color-cyan);
+}
+
+.statusPanelKindEmpty .statusPanelIcon {
+  color: var(--color-beige);
+}
+
+.statusPanelKindError .statusPanelIcon {
+  color: var(--color-red);
+}
+
+.statusPanelKindUnsupported .statusPanelIcon {
+  color: var(--color-yellow);
+}
+
+.statusPanelKindSuccess .statusPanelIcon {
+  color: var(--color-green);
+}
+
+/* ------------------------------------------------------------------ *
+ * CoreBar rail helpers (consumed by SeekBar / VolumeControl in PR-5a) *
+ * ------------------------------------------------------------------ */
+
+.coreRail {
+  height: 0.5rem;
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-border);
+  position: relative;
+  border-radius: var(--control-radius);
+  overflow: hidden;
+}
+
+.coreRailFill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, var(--color-cyan), var(--color-dark-cyan));
+  display: block;
+}
+
+/* ------------------------------------------------------------------ *
+ * LanguageSelector                                                   *
+ * ------------------------------------------------------------------ */
+
+.languageSelector {
+  /* Wraps the trigger button (and the absolute-positioned popover). The
+     element is `position: relative` so the popover anchors below the trigger. */
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: var(--color-beige);
+}
+
+.languageSelectorLabel {
+  color: var(--color-taupe);
+}
+
+/* Trigger button — replaces the old native <select> so the dropdown popup
+   matches the LOON palette. The OS-level popup for <select> can't be styled
+   in WebKit, so we render our own listbox anchored to the trigger. */
+.languageSelectorSelect {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 6rem;
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+  color: var(--color-beige);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  padding: 0.25em 0.55em;
+  cursor: pointer;
+  transition: 0.14s ease;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.languageSelectorSelect:hover {
+  color: var(--color-cyan);
+  border-color: var(--color-border-strong);
+  background: var(--color-card-hover-bg);
+}
+
+.languageSelectorSelect:focus-visible {
+  outline: none;
+  border-color: var(--color-cyan);
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+
+.languageSelectorValue {
+  /* Truncate long locale names with ellipsis so the trigger stays compact. */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.languageSelectorChevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--color-taupe);
+  transition: color 0.14s ease, transform 0.14s ease;
+}
+
+.languageSelectorSelect:hover .languageSelectorChevron,
+.languageSelectorSelect[aria-expanded='true'] .languageSelectorChevron {
+  color: var(--color-cyan);
+}
+
+.languageSelectorSelect[aria-expanded='true'] .languageSelectorChevron {
+  transform: rotate(180deg);
+}
+
+/* Popover — anchored below the trigger. The listbox paints with the LOON
+   surface palette (dark card, cyan hover, monospace) instead of the OS
+   default white popup. */
+.languageSelectorList {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 50;
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  min-width: 8rem;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-cyan);
+  border-radius: var(--card-radius);
+  box-shadow: 0 6px 24px -8px rgba(0, 0, 0, 0.7);
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: var(--color-beige);
+  outline: none;
+}
+
+.languageSelectorOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+  border-radius: var(--control-radius);
+  color: var(--color-beige);
+  transition: background 0.12s ease, color 0.12s ease;
+  user-select: none;
+}
+
+.languageSelectorOption:hover,
+.languageSelectorOptionFocused {
+  background: rgba(102, 255, 204, 0.08);
+  color: var(--color-cyan);
+}
+
+.languageSelectorOptionCurrent {
+  color: var(--color-cyan);
+}
+
+.languageSelectorOptionCurrent:hover {
+  background: rgba(102, 255, 204, 0.14);
+}
+
+.languageSelectorOptionCheck {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-cyan);
+  flex-shrink: 0;
+}

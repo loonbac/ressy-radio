@@ -33,7 +33,8 @@ pub async fn get_artist(
         _ => return err(&SubsonicError::missing_parameter("id")),
     };
 
-    let artist = match state.library.artist(id) {
+    let library = state.library.load();
+    let artist = match library.artist(id) {
         Some(a) => a,
         None => return err(&SubsonicError::data_not_found("artist")),
     };
@@ -44,9 +45,9 @@ pub async fn get_artist(
     let mut albums: Vec<Value> = Vec::with_capacity(artist.album_ids.len());
     let mut total_duration: u32 = 0;
     for album_id in &artist.album_ids {
-        if let Some(album) = state.library.album(album_id) {
+        if let Some(album) = library.album(album_id) {
             let song_count = album.track_ids.len() as u32;
-            let duration = state.library.album_duration(album);
+            let duration = library.album_duration(album);
             total_duration = total_duration.saturating_add(duration);
             let cover_art = album
                 .cover_art_id

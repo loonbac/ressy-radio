@@ -1,6 +1,41 @@
 import { create } from 'zustand';
 import type { SubsonicServerInfo } from '../types/subsonic';
 import type { CamelotCode } from '../services/analysis/camelot';
+import { queueSavePrefs } from '../services/userPrefs';
+
+// Per-user persistence (mirrored to the server by `userPrefs`). Auto-DJ + the
+// Auto-DJ crossfade duration survive reloads and follow the user across devices.
+const AUTODJ_KEY = 'dj.autoDj';
+const DJ_CROSSFADE_KEY = 'dj.crossfade';
+
+function persistPref(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* storage unavailable — value still applies this session */
+  }
+  queueSavePrefs();
+}
+
+function loadBool(key: string, fallback: boolean): boolean {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? fallback : raw === 'true';
+  } catch {
+    return fallback;
+  }
+}
+
+function loadNum(key: string, fallback: number): number {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const n = parseFloat(raw);
+    return Number.isFinite(n) ? n : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Auto-DJ domain state — orthogonal to player/queue/library stores.
@@ -57,6 +92,12 @@ export interface AnalyzedTrackRecord {
   key: string;
   /** Camelot code (e.g. `8A`, `3B`). */
   camelot: CamelotCode;
+  /** Seconds to the first beat (beat phase) for downbeat-aligned mixing. */
+  beatOffset?: number;
+  /** Seconds to the first loud beat (skips a quiet/spoken intro). */
+  introStart?: number;
+  /** Overall loudness/energy in `[0, 1]` for energy-aware selection. */
+  energy?: number;
   /** Epoch milliseconds when this row was last updated. */
   analyzedAt: number;
 }
@@ -108,20 +149,21 @@ const EMPTY_PROGRESS: AnalysisProgress = {
 };
 
 export const useDjStore = create<DjState>()((set) => ({
-  isAutoDjEnabled: false,
-  crossfadeDurationSec: DEFAULT_CROSSFADE_SEC,
+  isAutoDjEnabled: loadBool(AUTODJ_KEY, false),
+  crossfadeDurationSec: loadNum(DJ_CROSSFADE_KEY, DEFAULT_CROSSFADE_SEC),
   analysisProgress: { ...EMPTY_PROGRESS },
   analysisByPath: {},
   serverInfo: null,
 
   setAutoDj(enabled) {
+    persistPref(AUTODJ_KEY, String(enabled));
     set({ isAutoDjEnabled: enabled });
   },
 
   setCrossfadeDuration(sec) {
-    set({
-      crossfadeDurationSec: clamp(sec, CROSSFADE_MIN_SEC, CROSSFADE_MAX_SEC),
-    });
+    const clamped = clamp(sec, CROSSFADE_MIN_SEC, CROSSFADE_MAX_SEC);
+    persistPref(DJ_CROSSFADE_KEY, String(clamped));
+    set({ crossfadeDurationSec: clamped });
   },
 
   setServerInfo(info) {

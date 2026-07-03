@@ -1,49 +1,55 @@
 import type { Translations } from './types';
 
 /**
- * Spanish (es) translations — the secondary locale for the app.
- *
- * Keys mirror `Translations` exactly. Any new key added to `types.ts` MUST be
- * filled in here (and in `en.ts`) or TypeScript will fail the build.
+ * Spanish — Peruvian (es-PE) translations.
  *
  * Locale conventions:
- * - Dates/numbers stay as raw values; we only translate surrounding copy.
- * - The scan-progress label keeps the slash separator because Spanish reads
- *   "X / Y" the same way English does and the slash is more scannable than a
- *   localized "de / Y" word.
- * - Spanish uses the inverted exclamation/question mark for emphasis only
- *   inside titles; we keep the literal "Loon — Reproductor FLAC" style of the
- *   English default for consistency.
+ * - **Tuteo** ("tú"): Peru uses tuteo, NOT voseo. Forms like "guardas",
+ *   "eliges", "puedes", "toca", "activa". No "guardás" / "elegís" / "tocá".
+ * - **"tú"** is the second-person pronoun. "Vos" is rioplatense (Argentina /
+ *   Uruguay) and does not apply to Peruvian Spanish.
+ * - **"computadora" / "laptop"** instead of "ordenador" (Peninsular).
+ * - **"tema"** is preferred over "track" / "pista" for user-facing copy.
+ * - **"carpeta"** stays — it's the dominant term in Peru.
+ * - **"reproductor de música"** is the standard Peruvian term for a music
+ *   player (vs. the Peninsular "reproductor").
+ * - **Imperative forms** in UI copy use the "tú" imperative (e.g. "Selecciona",
+ *   "Elige", "Toca"). No accent marks on the imperative for -ar verbs
+ *   (Selecciona, no Seleccioná) — that's the Peninsular/rioplatense form.
+ *
+ * Every key on `Translations` must be filled in. TypeScript will fail the
+ * build otherwise. Mirror changes: any key added here must land in `en.ts`.
  */
 export const es: Translations = {
-  app: { brand: 'Loon', subtitle: 'Reproductor FLAC' },
+  app: { brand: 'Ressy-Radio', subtitle: 'Reproductor de música' },
   documentTitle: (brand, subtitle) => `${brand} — ${subtitle}`,
   nav: {
     library: 'Biblioteca',
     artists: 'Artistas',
     albums: 'Álbumes',
     playlists: 'Listas',
+    uploads: 'Subir música',
   },
   navAria: { sections: 'Secciones', navigation: 'Navegación' },
   scan: {
-    idle: 'Inactivo',
+    idle: 'En reposo',
     selecting: 'Seleccionando…',
     scanning: 'Escaneando…',
-    complete: 'Completo',
+    complete: 'Listo',
     empty: 'Vacío',
     error: 'Error',
-    librarySource: 'Fuente de Biblioteca',
+    librarySource: 'Fuente de la biblioteca',
     noFolderSelected: 'Sin carpeta seleccionada',
-    selectSource: 'Seleccionar Carpeta',
-    rescan: 'Re-escanear',
-    rescanAria: 'Re-escanear fuente de biblioteca',
-    selectSourceAria: 'Seleccionar carpeta de biblioteca',
-    newPlaylist: '+ Nueva Lista',
-    noPlaylistsYet: 'Sin listas todavía',
+    selectSource: 'Seleccionar carpeta',
+    rescan: 'Volver a escanear',
+    rescanAria: 'Volver a escanear la biblioteca',
+    selectSourceAria: 'Seleccionar la carpeta de la biblioteca',
+    newPlaylist: '+ Nueva lista',
+    noPlaylistsYet: 'Todavía no hay listas',
     playlistsCount: (n) => `${n}`,
     scanProgress: (discovered, parsed) =>
-      `${parsed} / ${discovered} pistas procesadas`,
-    scanningFolder: 'Escaneando carpeta…',
+      `${parsed} / ${discovered} temas procesados`,
+    scanningFolder: 'Cargando biblioteca del servidor…',
     scannedCount: (n) => `Escaneados ${n} archivo${n === 1 ? '' : 's'}.`,
     scanningLive: (discovered, parsed) =>
       `Escaneando — descubiertos ${discovered}, procesados ${parsed}…`,
@@ -53,17 +59,18 @@ export const es: Translations = {
     scanFailed: 'Falló el escaneo',
   },
   library: {
+    playAllShuffle: 'Reproducir todo (aleatorio)',
     sectionTitle: {
       library: 'Biblioteca',
       artists: 'Artistas',
       albums: 'Álbumes',
-      tracks: 'Pistas',
+      tracks: 'Temas',
       search: 'Resultados de búsqueda',
       playlists: 'Listas',
     },
     search: {
-      placeholder: 'Buscar en tu biblioteca…',
-      ariaLabel: 'Buscar en biblioteca',
+      placeholder: 'Busca en tu biblioteca…',
+      ariaLabel: 'Buscar en la biblioteca',
       clearAria: 'Limpiar búsqueda',
     },
     filter: {
@@ -74,16 +81,24 @@ export const es: Translations = {
       fieldArtist: 'Artista',
       fieldAlbum: 'Álbum',
       fieldYear: 'Año',
+      genrePlaceholder: 'ej. rock',
+      artistPlaceholder: 'ej. nombre del artista',
+      albumPlaceholder: 'ej. título del álbum',
+      yearFromPlaceholder: 'desde',
+      yearToPlaceholder: 'hasta',
+      yearFromAria: 'Año desde',
+      yearToAria: 'Año hasta',
       removeAria: (label) => `Quitar filtro de ${label}`,
     },
     empty: {
-      folderEmptyTitle: 'No se encontraron archivos FLAC',
-      folderEmptyHint: 'Prueba con otra carpeta que contenga archivos .flac.',
+      folderEmptyTitle: 'No hay música en el servidor',
+      folderEmptyHint: 'El servidor no devolvió ningún tema. Intenta recargar.',
       selectingTitle: 'Elige una carpeta',
       selectingHint: 'Elige la carpeta donde guardas tu biblioteca FLAC.',
-      idleTitle: 'Selecciona una carpeta para empezar',
-      idleHint: 'Elige la carpeta donde guardas tu biblioteca FLAC.',
-      playlistsPlaceholderTitle: 'Las listas viven aquí (Fase 6)',
+      idleTitle: 'Bienvenido a Ressy-Radio',
+      idleHint:
+        'Tu reproductor FLAC local con servidor Subsonic y Auto-DJ. Empieza eligiendo la carpeta donde guardas tu música.',
+      playlistsPlaceholderTitle: 'Las listas viven aquí (PR posterior)',
       playlistsPlaceholderHint: 'El workspace de listas se conectará en un PR posterior.',
     },
     error: {
@@ -94,21 +109,21 @@ export const es: Translations = {
   empty: {
     title: 'Selecciona una carpeta para empezar',
     hint: 'Elige la carpeta donde guardas tu biblioteca FLAC.',
-    action: 'Seleccionar Carpeta',
+    action: 'Seleccionar carpeta',
     noResults: 'Sin resultados',
-    noTracks: 'Aún no hay pistas',
+    noTracks: 'Todavía no hay temas',
     pickPlaylist: 'Elige una lista',
     pickPlaylistHint:
-      'Selecciona una lista del panel lateral o crea una nueva para empezar a organizar tus pistas.',
-    noArtists: 'Sin artistas todavía',
-    noAlbums: 'Sin álbumes todavía',
+      'Selecciona una lista de la barra lateral o crea una nueva para empezar a organizar tus temas.',
+    noArtists: 'Todavía no hay artistas',
+    noAlbums: 'Todavía no hay álbumes',
     artistsHint: 'Escanea una fuente FLAC para llenar tu biblioteca.',
     albumsHint: 'Escanea una fuente FLAC para llenar tu biblioteca.',
   },
   player: {
-    noTrackSelected: 'Sin pista seleccionada',
-    previous: 'Pista anterior',
-    next: 'Siguiente pista',
+    noTrackSelected: 'No hay tema seleccionado',
+    previous: 'Tema anterior',
+    next: 'Siguiente tema',
     play: 'Reproducir',
     pause: 'Pausar',
     shuffle: 'Aleatorio',
@@ -116,7 +131,7 @@ export const es: Translations = {
     shuffleOff: 'Activar aleatorio',
     repeatOff: 'Sin repetir',
     repeatAll: 'Repetir todo',
-    repeatOne: 'Repetir una',
+    repeatOne: 'Repetir uno',
     mute: 'Silenciar',
     unmute: 'Activar sonido',
     volumeMute: 'Volumen silenciado',
@@ -129,35 +144,42 @@ export const es: Translations = {
     seek: 'Posición',
     transportControls: 'Controles de reproducción',
     queue: 'Cola',
-    queueToggle: 'Mostrar/ocultar cola',
-    queueToggleTitle: 'Mostrar/ocultar cola',
+    queueToggle: 'Mostrar u ocultar la cola',
+    queueToggleTitle: 'Mostrar u ocultar la cola',
+    normalizeToggle: 'Normalizar volumen',
+    normalizeToggleOn: 'Desactivar normalizador de volumen',
     regionAria: 'Reproduciendo ahora',
     compatibilityFlac: 'Tu navegador no soporta reproducción FLAC.',
-    compatibilityWebAudio: 'Web Audio API no está disponible.',
+    compatibilityWebAudio: 'La API de Web Audio no está disponible.',
     compatibilityDirectory: 'La selección de carpetas no está disponible.',
   },
   queue: {
     title: 'Cola',
     clear: 'Vaciar',
-    clearAria: 'Vaciar cola',
-    closeAria: 'Cerrar cola',
-    closeTitle: 'Cerrar cola',
+    clearAria: 'Vaciar la cola',
+    closeAria: 'Cerrar la cola',
+    closeTitle: 'Cerrar la cola',
     empty: 'La cola está vacía',
-    emptyHint: 'Elige una pista de la biblioteca o de una lista para empezar a armar la cola.',
+    emptyHint:
+      'Elige un tema de la biblioteca o de una lista para empezar a armar la cola.',
     upcoming: 'A continuación',
     history: 'Historial',
-    fromPlaylist: 'De lista',
-    fromLibrary: 'De biblioteca',
+    fromPlaylist: 'De una lista',
+    fromLibrary: 'De la biblioteca',
     fromManual: 'Cola manual',
     shuffleOn: 'Aleatorio activado',
     shuffleOff: 'Aleatorio desactivado',
+    tipTitle: 'Tu cola de reproducción',
+    tipBody:
+      'Aquí ves lo que viene después del tema actual. Toca el ícono de play junto a cualquier tema para empezar; activa Auto-DJ desde la barra lateral para que Ressy-Radio mezcle por ti.',
+    tipDismissAria: 'Cerrar sugerencia',
     rowPlayAria: (title, artist) => `Reproducir ${title} de ${artist}`,
     rowRemoveAria: (title) => `Quitar ${title} de la cola`,
     rowMoveUpAria: (title) => `Subir ${title}`,
     rowMoveDownAria: (title) => `Bajar ${title}`,
   },
   playlist: {
-    createPlaceholder: 'Nueva Lista',
+    createPlaceholder: 'Nueva lista',
     rename: 'Renombrar',
     renameCancel: 'Cancelar',
     delete: 'Eliminar',
@@ -165,12 +187,12 @@ export const es: Translations = {
     deleteCancel: 'Cancelar',
     play: 'Reproducir',
     empty: 'Esta lista está vacía',
-    emptyHint: 'Agrega pistas desde la biblioteca para empezar a armar esta lista.',
+    emptyHint: 'Agrega temas desde la biblioteca para empezar a armar esta lista.',
     createTitle: 'Crear lista',
     createInputPlaceholder: 'Nombre de la lista',
     createButton: 'Crear',
-    openAria: (name) => `Abrir lista ${name}`,
-    trackCount: (n) => `${n} pista${n === 1 ? '' : 's'}`,
+    openAria: (name) => `Abrir la lista ${name}`,
+    trackCount: (n) => `${n} tema${n === 1 ? '' : 's'}`,
     trackDurationMeta: (trackLabel, duration) => `${trackLabel} · ${duration}`,
     rowRemoveAria: (title) => `Quitar ${title} de la lista`,
     rowMoveUpAria: (title) => `Subir ${title}`,
@@ -180,8 +202,8 @@ export const es: Translations = {
     unknownArtist: 'Artista desconocido',
     playAria: (title, artist) => `Reproducir ${title} de ${artist}`,
     queueAria: (title) => `Encolar ${title}`,
-    selectAlbumAria: (title, artist) => `Seleccionar álbum ${title} de ${artist}`,
-    selectArtistAria: (name) => `Seleccionar artista ${name}`,
+    selectAlbumAria: (title, artist) => `Seleccionar el álbum ${title} de ${artist}`,
+    selectArtistAria: (name) => `Seleccionar al artista ${name}`,
     artworkAria: {
       artist: (name) => `Arte de ${name}`,
       album: (title) => `Arte de ${title}`,
@@ -189,8 +211,8 @@ export const es: Translations = {
   },
   grid: {
     artistCounts: (albums, tracks) =>
-      `${albums} álbum${albums === 1 ? '' : 'es'} · ${tracks} pista${tracks === 1 ? '' : 's'}`,
-    albumTrackCount: (n) => `${n} pista${n === 1 ? '' : 's'}`,
+      `${albums} álbum${albums === 1 ? '' : 'es'} · ${tracks} tema${tracks === 1 ? '' : 's'}`,
+    albumTrackCount: (n) => `${n} tema${n === 1 ? '' : 's'}`,
   },
   status: {
     info: 'Información',
@@ -201,7 +223,7 @@ export const es: Translations = {
     success: 'Listo',
   },
   shell: {
-    aria: 'Reproductor Loon FLAC',
+    aria: 'Reproductor Ressy-Radio',
   },
   visualizer: {
     aria: 'visualizador de audio',
@@ -210,6 +232,51 @@ export const es: Translations = {
     label: 'Idioma',
     en: 'Inglés',
     es: 'Español',
+  },
+  theme: {
+    switchToLight: 'Cambiar a tema claro',
+    switchToDark: 'Cambiar a tema oscuro',
+  },
+  settings: {
+    accentColor: 'Color principal',
+    title: 'Ajustes',
+    language: 'Idioma',
+    open: 'Ajustes',
+    dismiss: 'Cerrar ajustes',
+    account: 'Cuenta',
+    logout: 'Cerrar sesión',
+  },
+  details: {
+    metadata: 'Metadatos',
+    analysis: 'Análisis',
+    title: 'Título',
+    artist: 'Artista',
+    album: 'Álbum',
+    albumArtist: 'Artista del álbum',
+    year: 'Año',
+    trackNumber: 'Disco · Pista',
+    genre: 'Género',
+    duration: 'Duración',
+    format: 'Formato',
+    bitrate: 'Bitrate',
+    size: 'Tamaño',
+    path: 'Ruta',
+    analyzed: 'Analizada por el servidor',
+    analyzing: 'Aún no analizada — el servidor la procesará en segundo plano.',
+    bpm: 'BPM',
+    key: 'Tono',
+    open: (title) => `Ver detalles de ${title}`,
+  },
+  onboarding: {
+    step1Label: 'Elige tu carpeta',
+    step1Description:
+      'Apunta Ressy-Radio a la carpeta donde guardas tus FLAC. Puedes cambiarla después desde la barra lateral.',
+    step2Label: 'Escaneamos tu música',
+    step2Description:
+      'Leemos los metadatos (artista, álbum, año, duración) sin tocar nada de tu disco.',
+    step3Label: 'Reproduce o transmite',
+    step3Description:
+      'Toca un tema para reproducir aquí, o abre el QR del servidor Subsonic para llevar tu música al teléfono.',
   },
   dj: {
     sectionTitle: 'Modo DJ',
@@ -227,9 +294,8 @@ export const es: Translations = {
       label: 'Análisis',
       queue: (n) => `${n} en cola`,
       processed: (n) => `${n} analizados`,
-      lastAnalyzed: (track, bpm, key) =>
-        `Último: ${track} — ${bpm} BPM / ${key}`,
-      idle: 'Aún no se analizaron pistas',
+      lastAnalyzed: (track, bpm, key) => `Último: ${track} — ${bpm} BPM / ${key}`,
+      idle: 'Todavía no se analizaron temas',
     },
     skipTransition: {
       label: 'Saltar transición',
@@ -239,13 +305,13 @@ export const es: Translations = {
       title: 'Servidor Auto-DJ',
       url: (url) => url,
       copyButton: 'Copiar URL',
-      copyAria: (url) => `Copiar URL del servidor ${url} al portapapeles`,
+      copyAria: (url) => `Copiar la URL del servidor ${url} al portapapeles`,
       instructions:
-        'Escaneá desde Symfonium (o cualquier cliente Subsonic) para agregar este servidor. También podés escribir la URL manualmente.',
+        'Escanea desde Symfonium (o cualquier cliente Subsonic) para agregar este servidor. También puedes escribir la URL manualmente.',
       dismiss: 'Cerrar',
       open: 'Mostrar QR del servidor',
-      openAria: 'Mostrar código QR del servidor',
-      starting: 'Iniciando servidor…',
+      openAria: 'Mostrar el código QR del servidor',
+      starting: 'Iniciando el servidor…',
     },
   },
 };

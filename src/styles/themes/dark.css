@@ -1,0 +1,41 @@
+/*
+ * Dark theme — the original Spotify-like neutral dark palette with the LOON
+ * cyan accent. Applied when the <html> element carries the `dark` class
+ * (toggled by the theme switch). Selector specificity (:root.dark) beats the
+ * light defaults in themes/light.css regardless of import order.
+ */
+:root.dark {
+  color-scheme: dark;
+
+  /* Surface stack — neutral dark greys. */
+  --color-bg: #121212;
+  --color-card-bg: #181818;
+  --color-card-hover-bg: #282828;
+  --color-surface-elevated: #242424;
+  --color-input-bg: #2a2a2a;
+
+  /* Text. */
+  --color-text: #ffffff;
+  --color-text-secondary: #b3b3b3;
+  --color-text-muted: #7d7d7d;
+  --color-beige: #ededed;
+  --color-taupe: #b3b3b3;
+
+  /* Borders. */
+  --color-border: #2a2a2a;
+  --color-border-strong: #3e3e3e;
+
+  /* Accent — bright cyan reads well on the dark surface. */
+  --color-cyan: #66ffcc;
+  --color-crt: #00ff66;
+  --color-dark-cyan: #1a8c6e;
+  --color-accent-soft: rgba(102, 255, 204, 0.12);
+
+  /* Status palette. */
+  --color-red: #f0506e;
+  --color-yellow: #f1fa8c;
+  --color-green: #50fa7b;
+
+  /* Surface variant (legacy alias). */
+  --color-card-bg-2: #1f1f1f;
+}

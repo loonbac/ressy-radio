@@ -216,6 +216,10 @@ describe('I18nProvider — exhaustiveness', () => {
       'shell',
       'visualizer',
       'language',
+      'theme',
+      'settings',
+      'details',
+      'onboarding',
     ];
     const actualNamespaces = Object.keys(en).sort();
     expect(actualNamespaces).toEqual([...expectedNamespaces].sort());
@@ -239,12 +243,16 @@ describe('I18nProvider — LanguageSelector integration', () => {
       </I18nProvider>,
     );
 
-    const select = getByTestId('language-selector-select') as HTMLSelectElement;
-    expect(select.value).toBe('en');
+    // PR-13: LanguageSelector now uses a custom <button> trigger + popover
+    // instead of a native <select>, because WebKit refuses to style the
+    // OS-level dropdown popup. The trigger shows the current locale label.
+    const trigger = getByTestId('language-selector-trigger');
+    expect(trigger).toHaveTextContent(/English/i);
 
     const user = userEvent.setup();
-    await user.selectOptions(select, 'es');
-    expect(select.value).toBe('es');
+    await user.click(trigger);
+    const esOption = getByTestId('language-selector-option-es');
+    await user.click(esOption);
     expect(window.localStorage.getItem('musica.locale')).toBe('es');
   });
 });

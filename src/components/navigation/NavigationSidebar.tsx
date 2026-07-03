@@ -1,11 +1,12 @@
-import type { KeyboardEvent, ReactNode } from 'react';
-import type { AppSection, PlaylistSummary, ScanState } from '../../types/ui';
+import { useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import type { AppSection, PlaylistSummary } from '../../types/ui';
 import { useT } from '../../i18n/I18nProvider';
 import Button from '../common/Button';
 import Icon from '../common/Icon';
 import type { IconName } from '../common/Icon';
-import LanguageSelector from '../common/LanguageSelector';
-import SourcePicker from '../../features/library/components/SourcePicker';
+import SettingsPanel from '../../features/settings/SettingsPanel';
+import appCharacter from '../../assets/app-character.png';
 import styles from './NavigationSidebar.module.css';
 
 /**
@@ -36,27 +37,20 @@ export interface NavigationSidebarProps {
   activeSection: AppSection;
   /** List of playlists to display in the sidebar. */
   playlists: PlaylistSummary[];
-  /** Current scan status; drives the inline status pill + footer state. */
-  scanStatus: ScanState;
-  /** Display label for the active library source (e.g. "My FLAC Library"). */
-  sourceLabel?: string;
   /** Fired when the user activates a top-level navigation item. */
   onNavigate: (section: AppSection) => void;
   /** Fired when the user clicks a playlist in the sidebar list. */
   onSelectPlaylist: (playlistId: string) => void;
   /** Fired when the user clicks the "New Playlist" CTA. */
   onCreatePlaylist: () => void;
-  /** Fired when the user wants to pick a library source folder. */
-  onSelectSource: () => void;
-  /** Fired when the user wants to rescan the active source. */
-  onRescan: () => void;
-  /**
-   * Optional Auto-DJ section rendered between the playlist list and the
-   * footer. Composed by the parent (`App`) — typically a `<DjSidebarSection />`
-   * that owns its own modal. When `undefined`, the sidebar renders unchanged
-   * (preserves pre-PR-5 builds).
-   */
-  djSection?: ReactNode;
+  /** Current UI theme. When provided (with `onToggleTheme`), a theme toggle
+   *  button is shown next to the settings gear. */
+  theme?: 'light' | 'dark';
+  /** Fired when the user clicks the theme toggle. */
+  onToggleTheme?: () => void;
+  /** Seconds per full rotation for the BPM-synced logo spin; `undefined`
+   *  keeps the logo still (not playing / no BPM). */
+  logoSpinSeconds?: number | undefined;
 }
 
 /**
@@ -70,7 +64,13 @@ export interface NavigationSidebarProps {
  * Labels are resolved from the i18n table at render time so the sidebar stays
  * in sync with the active locale.
  */
-const NAV_SECTION_KEYS: ReadonlyArray<AppSection> = ['library', 'artists', 'albums', 'playlists'];
+const NAV_SECTION_KEYS: ReadonlyArray<AppSection> = [
+  'library',
+  'artists',
+  'albums',
+  'playlists',
+  'uploads',
+];
 const NAV_ICON_KEYS: Record<AppSection, IconName> = {
   library: 'library',
   artists: 'artist',
@@ -78,6 +78,7 @@ const NAV_ICON_KEYS: Record<AppSection, IconName> = {
   tracks: 'library',
   search: 'library',
   playlists: 'playlist',
+  uploads: 'upload',
 };
 
 /** Map an `AppSection` to the matching `Translations.nav` key. Falls back to
@@ -96,6 +97,8 @@ function navLabel(
       return t.nav.albums;
     case 'playlists':
       return t.nav.playlists;
+    case 'uploads':
+      return t.nav.uploads;
     case 'tracks':
     case 'search':
     default:
@@ -106,16 +109,15 @@ function navLabel(
 function NavigationSidebar({
   activeSection,
   playlists,
-  scanStatus,
-  sourceLabel,
   onNavigate,
   onSelectPlaylist,
   onCreatePlaylist,
-  onSelectSource,
-  onRescan,
-  djSection,
+  theme,
+  onToggleTheme,
+  logoSpinSeconds,
 }: NavigationSidebarProps) {
   const t = useT();
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const navItems = NAV_SECTION_KEYS.map((section) => ({
     section,
@@ -130,8 +132,39 @@ function NavigationSidebar({
       aria-label={t.navAria.navigation}
     >
       <header className={styles.sidebarHeader} data-testid="navigation-sidebar-header">
-        <span className={styles.sidebarBrand}>{t.app.brand}</span>
-        <span className={styles.sidebarSubtitle}>{t.app.subtitle}</span>
+        <div className={styles.sidebarBrandRow} data-tauri-drag-region>
+          <img
+            src={appCharacter}
+            alt=""
+            className={[styles.sidebarLogo, logoSpinSeconds !== undefined ? styles.sidebarLogoSpinning : '']
+              .filter(Boolean)
+              .join(' ')}
+            style={logoSpinSeconds !== undefined ? { animationDuration: `${logoSpinSeconds}s` } : undefined}
+            data-tauri-drag-region
+          />
+          <div className={styles.sidebarBrandGroup} data-tauri-drag-region>
+            <span className={styles.sidebarBrand} data-tauri-drag-region>
+              {t.app.brand}
+            </span>
+            <span className={styles.sidebarSubtitle} data-tauri-drag-region>
+              {t.app.subtitle}
+            </span>
+          </div>
+        </div>
+        {onToggleTheme ? (
+          <div className={styles.sidebarHeaderActions}>
+            <button
+              type="button"
+              className={styles.settingsButton}
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? t.theme.switchToLight : t.theme.switchToDark}
+              title={theme === 'dark' ? t.theme.switchToLight : t.theme.switchToDark}
+              data-testid="navigation-sidebar-theme-toggle"
+            >
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} aria-hidden />
+            </button>
+          </div>
+        ) : null}
       </header>
 
       <nav className={styles.navList} data-testid="navigation-sidebar-nav" aria-label={t.navAria.sections}>
@@ -175,13 +208,9 @@ function NavigationSidebar({
         )}
       </section>
 
-      {djSection !== undefined && djSection !== null ? (
-        <div data-testid="navigation-sidebar-dj-section">{djSection}</div>
-      ) : null}
-
       <div className={styles.sidebarFooter} data-testid="navigation-sidebar-footer">
         <Button
-          variant="primary"
+          variant="ghost"
           {...(styles.newPlaylistButton !== undefined
             ? { className: styles.newPlaylistButton }
             : {})}
@@ -191,25 +220,22 @@ function NavigationSidebar({
           {t.scan.newPlaylist}
         </Button>
 
-        <SourcePicker
-          {...(sourceLabel !== undefined ? { sourceLabel } : {})}
-          scanStatus={scanStatus}
-          onSelectSource={onSelectSource}
-          onRescan={onRescan}
-        />
+        <div className={styles.footerDivider} aria-hidden="true" />
 
-        {/* Language selector — sits below the SourcePicker so the user can
-            switch locales without leaving the navigation rail. The component
-            reads/writes the locale via the I18nProvider context. */}
-        <LanguageSelector />
-
-        {/* Scan status badge: the SourcePicker already renders its own inline
-            status pill (SourcePicker.status pill, surfaced via the
-            `source-picker-status` testid), so the sidebar footer no longer
-            duplicates the indicator. Keeping a redundant "Idle" pill at the
-            bottom of the sidebar made the footer look detached from the
-            SourcePicker it was describing. */}
+        <button
+          type="button"
+          className={styles.settingsFooterButton}
+          onClick={() => setSettingsOpen(true)}
+          aria-label={t.settings.open}
+          title={t.settings.open}
+          data-testid="navigation-sidebar-settings-button"
+        >
+          <Icon name="settings" size={16} aria-hidden />
+          <span>{t.settings.open}</span>
+        </button>
       </div>
+
+      {settingsOpen ? <SettingsPanel onClose={() => setSettingsOpen(false)} /> : null}
     </aside>
   );
 }

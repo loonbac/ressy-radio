@@ -1,0 +1,58 @@
+/*
+ * Motion — CRT keyframes and reduced-motion guard.
+ *
+ * Keyframes are declared globally so any component can opt in by name
+ * (e.g. `animation: crt-flicker 1.2s ease-in-out infinite`). Tokens like
+ * `--crt-flicker-opacity` come from tokens.css.
+ *
+ * NOTE: A second reduced-motion guard is declared in global.css as well; both
+ * are intentional — global.css scopes resets that affect transitions, while
+ * this file scopes resets that affect the CRT animations specifically. They
+ * are equivalent today and either alone would suffice, but the duplication
+ * makes the intent explicit at each layer.
+ */
+
+/* Subtle 5% opacity pulse — the CrtFlicker layer reads as a CRT brightness
+   wobble without re-rasterizing page content. */
+@keyframes crt-flicker {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: var(--crt-flicker-opacity);
+  }
+}
+
+/* Phosphor pulse — gentle text-shadow glow used on active headings/labels. */
+@keyframes crt-phosphor-pulse {
+  0%,
+  100% {
+    text-shadow: 0 0 0 rgba(102, 255, 204, 0);
+  }
+  50% {
+    text-shadow: 0 0 0.75rem rgba(102, 255, 204, 0.35);
+  }
+}
+
+/* Idle visualizer bar animation — used when playback is paused/stopped and
+   the analyser is unavailable (VisualizerPanel swaps to scaleY-only frames). */
+@keyframes crt-bar-idle {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

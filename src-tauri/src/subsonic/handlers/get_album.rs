@@ -36,14 +36,15 @@ pub async fn get_album(
         _ => return err(&SubsonicError::missing_parameter("id")),
     };
 
-    let album = match state.library.album(id) {
+    let library = state.library.load();
+    let album = match library.album(id) {
         Some(a) => a,
         None => return err(&SubsonicError::data_not_found("album")),
     };
 
     let album_id = album.id.clone();
     let artist_id = LibraryCache::artist_id(&album.artist);
-    let duration = state.library.album_duration(album);
+    let duration = library.album_duration(album);
     let song_count = album.track_ids.len() as u32;
 
     let cover_art = album
@@ -55,7 +56,7 @@ pub async fn get_album(
     // every client-visible field populated even when empty (`0` / `""`).
     let mut songs: Vec<Value> = Vec::with_capacity(album.track_ids.len());
     for track_id in &album.track_ids {
-        if let Some(track) = state.library.track(track_id) {
+        if let Some(track) = library.track(track_id) {
             let track_cover = track
                 .cover_art_id
                 .clone()

@@ -78,6 +78,18 @@ export interface PlaybackOptions {
   playbackRate?: number;
   /** Crossfade duration in `[0, 12]` seconds. Defaults to the engine's last-set value. */
   crossfadeSeconds?: number;
+  /**
+   * Auto-DJ only: when `true`, `crossfadeTo` runs a DJ-style bass swap during
+   * the blend (kill the incoming lows until the swap point, then swap them in
+   * as the outgoing lows are cut) so two basslines never stack into mud.
+   */
+  bassSwap?: boolean;
+  /**
+   * Auto-DJ only: start the incoming track at this position (seconds) instead
+   * of 0 — used to skip a quiet/spoken intro and begin the mix on the incoming
+   * track's first downbeat, beat-aligned to the outgoing track.
+   */
+  startAtSec?: number;
 }
 
 /**
@@ -145,10 +157,20 @@ export interface AudioEngineApi {
   stop(): void;
   /** Seek the active deck to the given position (clamped to `[0, duration]`). */
   seek(seconds: number): void;
-  /** Set the master volume in `[0, 1]`. */
+  /** Set the master volume in `[0, 1]`. Internally mapped to a perceptual
+   *  cubic curve (`gain = v^3`) so the slider feels natural across the
+   *  full range. */
   setVolume(volume: number): void;
   /** Set the master mute flag (does not change `volume`). */
   setMuted(muted: boolean): void;
+  /**
+   * Enable / disable the loudness normalizer (soft-knee compressor
+   * branch). When `true`, the master signal routes through a compressor
+   * + +6 dB makeup gain so quiet tracks are lifted and loud tracks are
+   * attenuated, evening the perceived loudness across tracks. Default
+   * is `false` (clean audio, no compression).
+   */
+  setNormalizeLoudness(enabled: boolean): void;
   /** Set the playback rate in `[0.25, 4]`. */
   setPlaybackRate(rate: number): void;
   /**

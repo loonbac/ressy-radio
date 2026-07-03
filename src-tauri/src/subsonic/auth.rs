@@ -77,12 +77,29 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 
 /// axum middleware: validate Subsonic auth before delegating to `next`.
 /// On failure, respond with the standard error envelope.
+///
+/// Web bridge: before checking the Subsonic token, we accept a valid Discord
+/// session cookie. That lets the browser SPA (authenticated via the OAuth gate)
+/// call the Subsonic API on the same origin without carrying separate Subsonic
+/// credentials. Phone apps still authenticate with `u/t/s` token params. The
+/// bridge is a no-op when the `AuthCtx` extension isn't present (e.g. the Tauri
+/// embedded server) or when no valid session cookie is sent.
 pub async fn require_auth(
     State(state): State<AppState>,
     Query(params): Query<AuthParams>,
     req: Request,
     next: Next,
 ) -> Response {
+    if let Some(ctx) = req
+        .extensions()
+        .get::<std::sync::Arc<crate::auth::AuthCtx>>()
+    {
+        let jar = axum_extra::extract::cookie::CookieJar::from_headers(req.headers());
+        if crate::auth::current_user(ctx, &jar).is_some() {
+            return next.run(req).await;
+        }
+    }
+
     match validate(&state, &params) {
         Ok(()) => next.run(req).await,
         Err(err) => {
@@ -107,7 +124,7 @@ mod tests {
             user: "musica".into(),
             token_secret: "dev-secret-change-me".into(),
             cors_origin: "*".into(),
-            library: Arc::new(LibraryCache::empty()),
+            library: Arc::new(arc_swap::ArcSwap::from_pointee(LibraryCache::empty())),
             scrobble_buffer: ScrobbleBuffer::new(),
             auto_dj_enabled: Arc::new(RwLock::new(false)),
             cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),

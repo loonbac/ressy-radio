@@ -55,7 +55,7 @@ fn artist_to_json(artist: &Artist, library: &LibraryCache) -> Value {
 
 /// `GET /rest/getArtists.view`
 pub async fn get_artists(State(state): State<AppState>) -> Json<Value> {
-    let library = &state.library;
+    let library = state.library.load();
 
     // Collect (index_letter, &Artist) pairs and sort by (letter, name).
     let mut grouped: BTreeMap<String, Vec<&Artist>> = BTreeMap::new();
@@ -69,7 +69,7 @@ pub async fn get_artists(State(state): State<AppState>) -> Json<Value> {
         artists.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         let artist_jsons: Vec<Value> = artists
             .iter()
-            .map(|a| artist_to_json(a, library))
+            .map(|a| artist_to_json(a, &library))
             .collect();
         index.push(json!({
             "name": letter,

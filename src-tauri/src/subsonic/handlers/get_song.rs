@@ -39,7 +39,8 @@ pub async fn get_song(
         _ => return err(&SubsonicError::missing_parameter("id")),
     };
 
-    let track = match state.library.track(id) {
+    let library = state.library.load();
+    let track = match library.track(id) {
         Some(t) => t,
         None => return err(&SubsonicError::data_not_found("song")),
     };

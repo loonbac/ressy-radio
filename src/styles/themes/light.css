@@ -1,0 +1,41 @@
+/*
+ * Light theme — the default palette (no `dark` class on <html>). Mirrors every
+ * colour token the dark theme defines so components stay theme-agnostic; the
+ * accent is darkened to a readable teal because the bright cyan used on dark
+ * surfaces has too little contrast on white.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surface stack — light greys / white. */
+  --color-bg: #f6f6f7;
+  --color-card-bg: #ffffff;
+  --color-card-hover-bg: #ececee;
+  --color-surface-elevated: #ffffff;
+  --color-input-bg: #ededf0;
+
+  /* Text — dark on light. */
+  --color-text: #16171a;
+  --color-text-secondary: #55585f;
+  --color-text-muted: #8a8d94;
+  --color-beige: #1c1d21;
+  --color-taupe: #55585f;
+
+  /* Borders. */
+  --color-border: #e2e2e6;
+  --color-border-strong: #cfcfd5;
+
+  /* Accent — darkened teal so it reads on white. */
+  --color-cyan: #0e9e77;
+  --color-crt: #0a9e4a;
+  --color-dark-cyan: #0a6650;
+  --color-accent-soft: rgba(14, 158, 119, 0.14);
+
+  /* Status palette — darkened for light backgrounds. */
+  --color-red: #d62b4b;
+  --color-yellow: #8a7400;
+  --color-green: #1a9e4a;
+
+  /* Surface variant (legacy alias). */
+  --color-card-bg-2: #efeff1;
+}

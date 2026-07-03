@@ -58,7 +58,7 @@ pub async fn get_music_directory(
         return err(&SubsonicError::data_not_found("directory"));
     }
 
-    let library = &state.library;
+    let library = state.library.load();
 
     // One child per artist (as a directory), then one child per album
     // (as a directory containing its tracks), then tracks at the root

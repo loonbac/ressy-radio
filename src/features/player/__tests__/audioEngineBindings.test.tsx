@@ -16,6 +16,8 @@ const engineCalls = {
   getAnalyser: vi.fn<() => AnalyserNode | null>(() => null),
   setTrackEndingLeadTime: vi.fn(),
   getCrossfadeNodes: vi.fn(() => null),
+  setVolume: vi.fn(),
+  setMuted: vi.fn(),
   // PR-10: AudioContext public getter (used by playerController to build
   // the CrossfadeCoordinator). Returning null here is fine for this test
   // file — the bindings hook itself never calls it.
@@ -46,6 +48,8 @@ vi.mock('../../../services/AudioEngine', () => ({
       setTrackEndingLeadTime: engineCalls.setTrackEndingLeadTime,
       getCrossfadeNodes: engineCalls.getCrossfadeNodes,
       getAudioContext: engineCalls.getAudioContext,
+      setVolume: engineCalls.setVolume,
+      setMuted: engineCalls.setMuted,
     }),
   },
 }));

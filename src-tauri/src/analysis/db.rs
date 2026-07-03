@@ -41,13 +41,21 @@ use serde::{Deserialize, Serialize};
 
 /// One row of the `analysis` table — the persisted result for a single
 /// track. The `processed_at` field is epoch milliseconds (UTC).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct AnalysisRow {
     pub track_path: String,
     pub mtime_hash: u64,
     pub bpm: f32,
     pub key: String,
     pub camelot: String,
+    /// Seconds from the file start to the first beat (beat phase) — used to
+    /// align downbeats when beat-matching an Auto-DJ transition.
+    pub beat_offset: f32,
+    /// Seconds to the first loud beat (skips leading silence / spoken intros)
+    /// — where the incoming track should start in a mix.
+    pub intro_start: f32,
+    /// Overall loudness/energy in `[0, 1]` — used for energy-aware selection.
+    pub energy: f32,
     pub processed_at: i64,
 }
 
@@ -86,6 +94,9 @@ pub fn migrate(conn: &Connection) -> Result<(), rusqlite::Error> {
             bpm           REAL NOT NULL,
             key           TEXT NOT NULL,
             camelot       TEXT NOT NULL,
+            beat_offset   REAL NOT NULL DEFAULT 0,
+            intro_start   REAL NOT NULL DEFAULT 0,
+            energy        REAL NOT NULL DEFAULT 0,
             processed_at  INTEGER NOT NULL
         );
 
@@ -99,7 +110,18 @@ pub fn migrate(conn: &Connection) -> Result<(), rusqlite::Error> {
         CREATE INDEX IF NOT EXISTS idx_queue_discovered
             ON analysis_queue(discovered_at DESC);
         "#,
-    )
+    )?;
+    // Add the columns to a pre-existing `analysis` table (created before these
+    // fields existed). SQLite has no "ADD COLUMN IF NOT EXISTS", so we run each
+    // ALTER and ignore the "duplicate column" error when it's already there.
+    for col in [
+        "ALTER TABLE analysis ADD COLUMN beat_offset REAL NOT NULL DEFAULT 0",
+        "ALTER TABLE analysis ADD COLUMN intro_start REAL NOT NULL DEFAULT 0",
+        "ALTER TABLE analysis ADD COLUMN energy REAL NOT NULL DEFAULT 0",
+    ] {
+        let _ = conn.execute(col, []);
+    }
+    Ok(())
 }
 
 /// Upsert an analysis result. If the row already exists for `track_path`
@@ -107,16 +129,29 @@ pub fn migrate(conn: &Connection) -> Result<(), rusqlite::Error> {
 pub fn upsert_analysis(conn: &Connection, a: &AnalysisRow) -> Result<(), rusqlite::Error> {
     conn.execute(
         r#"
-        INSERT INTO analysis (track_path, mtime_hash, bpm, key, camelot, processed_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        INSERT INTO analysis (track_path, mtime_hash, bpm, key, camelot, beat_offset, intro_start, energy, processed_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
         ON CONFLICT(track_path) DO UPDATE SET
             mtime_hash   = excluded.mtime_hash,
             bpm          = excluded.bpm,
             key          = excluded.key,
             camelot      = excluded.camelot,
+            beat_offset  = excluded.beat_offset,
+            intro_start  = excluded.intro_start,
+            energy       = excluded.energy,
             processed_at = excluded.processed_at
         "#,
-        params![a.track_path, a.mtime_hash as i64, a.bpm, a.key, a.camelot, a.processed_at],
+        params![
+            a.track_path,
+            a.mtime_hash as i64,
+            a.bpm,
+            a.key,
+            a.camelot,
+            a.beat_offset,
+            a.intro_start,
+            a.energy,
+            a.processed_at
+        ],
     )?;
     Ok(())
 }
@@ -129,7 +164,7 @@ pub fn get_analysis(
 ) -> Result<Option<AnalysisRow>, rusqlite::Error> {
     conn.query_row(
         r#"
-        SELECT track_path, mtime_hash, bpm, key, camelot, processed_at
+        SELECT track_path, mtime_hash, bpm, key, camelot, beat_offset, intro_start, energy, processed_at
         FROM analysis
         WHERE track_path = ?1
         "#,
@@ -137,6 +172,19 @@ pub fn get_analysis(
         row_to_analysis,
     )
     .optional()
+}
+
+/// List every analysed row (the full `analysis` cache). Used by the web
+/// server's `getAnalysis` endpoint to hand the whole set to the SPA at once.
+pub fn list_all_analysis(conn: &Connection) -> Result<Vec<AnalysisRow>, rusqlite::Error> {
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT track_path, mtime_hash, bpm, key, camelot, beat_offset, intro_start, energy, processed_at
+        FROM analysis
+        "#,
+    )?;
+    let rows = stmt.query_map([], row_to_analysis)?;
+    rows.collect()
 }
 
 /// List up to `limit` pending queue rows ordered by `discovered_at`
@@ -168,6 +216,9 @@ pub fn list_pending(
                 bpm: 0.0,
                 key: String::new(),
                 camelot: String::new(),
+                beat_offset: 0.0,
+                intro_start: 0.0,
+                energy: 0.0,
                 processed_at: 0,
             })
         })?
@@ -246,7 +297,10 @@ fn row_to_analysis(row: &rusqlite::Row<'_>) -> rusqlite::Result<AnalysisRow> {
         bpm: row.get(2)?,
         key: row.get(3)?,
         camelot: row.get(4)?,
-        processed_at: row.get(5)?,
+        beat_offset: row.get(5)?,
+        intro_start: row.get(6)?,
+        energy: row.get(7)?,
+        processed_at: row.get(8)?,
     })
 }
 
@@ -287,6 +341,7 @@ mod tests {
             key: "Am".to_string(),
             camelot: "8A".to_string(),
             processed_at: 1_700_000_000_000,
+            ..Default::default()
         };
         upsert_analysis(&conn, &row).expect("upsert");
         let got = get_analysis(&conn, "/music/a.flac")
@@ -305,6 +360,7 @@ mod tests {
             key: "C".to_string(),
             camelot: "8B".to_string(),
             processed_at: 1,
+            ..Default::default()
         };
         upsert_analysis(&conn, &row).unwrap();
         let updated = AnalysisRow {
@@ -435,6 +491,7 @@ mod tests {
             key: "C".to_string(),
             camelot: "8B".to_string(),
             processed_at: 1,
+            ..Default::default()
         };
         upsert_analysis(&conn, &row).unwrap();
         enqueue(&conn, &row.track_path, 1).unwrap();
@@ -464,6 +521,7 @@ mod tests {
             key: "C".to_string(),
             camelot: "8B".to_string(),
             processed_at: 1,
+            ..Default::default()
         };
         upsert_analysis(&conn, &row).unwrap();
         assert_eq!(processed_count(&conn).unwrap(), 1);
@@ -497,6 +555,7 @@ mod tests {
             key: "C".to_string(),
             camelot: "8B".to_string(),
             processed_at: 1,
+            ..Default::default()
         };
         upsert_analysis(&conn, &row).unwrap();
         drop(conn);

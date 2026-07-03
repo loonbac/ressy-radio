@@ -5,6 +5,7 @@ import { playerController } from '../../player/playerController';
 import DjToggle from './DjToggle';
 import CrossfadePreview from './CrossfadePreview';
 import AnalysisStatus from './AnalysisStatus';
+import NormalizeToggle from './NormalizeToggle';
 import QrServerPanel from './QrServerPanel';
 import styles from '../dj.module.css';
 
@@ -82,6 +83,7 @@ function DjSidebarSection({ toggleDisabled = false }: DjSidebarSectionProps) {
 
       <DjToggle disabled={toggleDisabled} />
       <CrossfadePreview disabled={toggleDisabled} />
+      <NormalizeToggle />
       <AnalysisStatus />
 
       {isAutoDjEnabled ? (

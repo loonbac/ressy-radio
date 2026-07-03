@@ -1,5 +1,9 @@
 # Local Pi runtime state
 .atl/
+.pi/
+
+# Stray screenshots / scratch files in the repo root
+Untitled*.png
 
 # Node / Vite build artifacts
 node_modules/

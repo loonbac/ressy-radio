@@ -4,7 +4,6 @@ import { useQueueStore } from '../../stores/queueStore';
 import { useLibraryStore } from '../../stores/libraryStore';
 import { useDjStore } from '../../stores/djStore';
 import { CrossfadeCoordinator } from '../../services/audio/CrossfadeCoordinator';
-import { eqProfileForFadeOut } from '../../services/audio/eqProfile';
 import type { RepeatMode } from '../../types/ui';
 import type { TrackEndingPayload } from '../../services/serviceTypes';
 
@@ -66,6 +65,45 @@ function getCrossfadeCoordinator(): CrossfadeCoordinator | null {
   return cachedCoordinator;
 }
 
+/** The Auto-DJ transition plan returned by `POST /api/autodj/next`. */
+interface AutoDjPlan {
+  nextTrackId: string | null;
+  playbackRate: number;
+  startAtSec: number;
+  delaySec: number;
+  fadeSec: number;
+}
+
+/** Recent Auto-DJ picks, sent to the server so it avoids immediate repeats. */
+const recentAutoDjPicks: string[] = [];
+
+/**
+ * Ask the backend for the next track + transition plan. The selection algorithm
+ * (harmonic + tempo + energy) and the plan (beat-match rate, intro start, bar
+ * delay, fade length) all live server-side, so tuning them is a backend deploy —
+ * no frontend reload. Returns `null` on any failure (Auto-DJ then no-ops).
+ */
+async function fetchAutoDjPlan(body: {
+  currentId: string;
+  positionSec: number;
+  remainingSec: number;
+  crossfadeSec: number;
+  recent: string[];
+}): Promise<AutoDjPlan | null> {
+  try {
+    const res = await fetch('/api/autodj/next', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as AutoDjPlan;
+  } catch {
+    return null;
+  }
+}
+
 export const playerController = {
   /**
    * Play a single track by id. Seeds the queue starting at this track (so the
@@ -95,6 +133,41 @@ export const playerController = {
       // engine.play surfaces its own onError event; this catch is a defensive
       // belt against unexpected throws (e.g. AudioContext construction failure
       // outside the engine's own try/catch).
+      const msg = err instanceof Error ? err.message : 'Playback failed';
+      getPlayer().setError(msg);
+    }
+  },
+
+  /**
+   * Play the whole given track set in shuffled order — the "upload a bunch of
+   * music and just play it all randomly" flow. Seeds the queue with every
+   * track, turns shuffle ON, starts on a random track, and lets `next()`
+   * advance through the shuffle order. No-op on an empty set.
+   */
+  async playAllShuffled(trackIds: string[]): Promise<void> {
+    if (trackIds.length === 0) return;
+    const library = getLibrary();
+
+    // Random starting track; subsequent tracks follow the shuffle order.
+    const startId = trackIds[Math.floor(Math.random() * trackIds.length)];
+    if (startId === undefined) return;
+    const startTrack = library.tracksById[startId];
+    if (!startTrack) return;
+
+    const queue = getQueue();
+    // seedFromTracks resets shuffle, so enable shuffle AFTER seeding.
+    queue.seedFromTracks(trackIds, startId);
+    queue.setShuffle(true);
+
+    const player = getPlayer();
+    player.setCurrentTrack(startTrack.id);
+    player.setPlaybackState('loading');
+
+    try {
+      const engine = AudioEngine.getInstance();
+      await engine.play({ fileRef: startTrack.fileRef, trackId: startTrack.id });
+      this.syncAutoDjLeadTime();
+    } catch (err) {
       const msg = err instanceof Error ? err.message : 'Playback failed';
       getPlayer().setError(msg);
     }
@@ -173,13 +246,19 @@ export const playerController = {
   togglePlayPause(): void {
     const player = getPlayer();
     const engine = AudioEngine.getInstance();
+    const state = player.playbackState;
 
-    if (player.playbackState === 'playing') {
-      engine.pause();
-    } else if (player.playbackState === 'paused') {
+    if (state === 'paused') {
       // resume() is async; the bindings hook will sync the player store when
       // the engine fires its state-change event.
       void engine.resume();
+    } else if (state === 'playing' || state === 'buffering' || state === 'loading') {
+      // Pause from ANY active state — not just 'playing'. The <audio> element
+      // fires 'waiting' during FLAC decode, flipping the store to 'buffering';
+      // previously a pause click in that window was a silent no-op, so pausing
+      // "took several clicks / felt laggy". engine.pause() is idempotent (it
+      // early-returns when the element is already paused).
+      engine.pause();
     }
   },
 
@@ -294,6 +373,17 @@ export const playerController = {
   },
 
   /**
+   * Toggle the loudness normalizer (PR-14 audio polish). When enabled, the
+   * AudioEngine routes the master signal through a soft-knee compressor so
+   * loud and quiet tracks play at similar perceived levels. Disabled by
+   * default — clean audio path.
+   */
+  setNormalizeLoudness(enabled: boolean): void {
+    getPlayer().setNormalizeLoudness(enabled);
+    AudioEngine.getInstance().setNormalizeLoudness(enabled);
+  },
+
+  /**
    * Set playback rate (clamped [0.25, 4]). Updates both the store and the
    * engine so a pending crossfade deck matches the live deck. Same
    * post-set re-read pattern as `setVolume` (see comment there).
@@ -379,52 +469,69 @@ export const playerController = {
     const currentTrackId = player.currentTrackId ?? payload.trackId;
     if (!currentTrackId) return;
 
-    // Ask the queue store for the next compatible track. The store
-    // pre-pends a manual-source entry right after the cursor so the
-    // very next `advance()` lands on it.
-    const next = getQueue().nextFromAutoDj(currentTrackId);
-    if (!next) return;
+    // Respect explicit single-track / repeat intent over Auto-DJ mixing:
+    //  - repeat-one: loop the current track, don't mix in a new one.
+    //  - a single-track queue (the user picked ONE song, e.g. a one-track
+    //    album): let it stop / repeat / do-nothing-on-shuffle naturally via the
+    //    queue on `onEnded`, instead of Auto-DJ pulling another library track.
+    if (player.repeatMode === 'one') return;
+    if (getQueue().entries.length <= 1) return;
 
-    const library = getLibrary();
-    const libraryTrack = library.tracksById[next.id];
-    if (!libraryTrack) return;
-
-    // Compute the AudioContext-anchored crossfade window. The engine
-    // schedules `onTrackEnding` at lead time = `dj.crossfadeDurationSec`
-    // (or the longer of dj / manual), and the new track starts at
-    // AudioContext.currentTime + a small offset.
-    // PR-10: read via the public `getAudioContext()` getter (was a typed
-    // cast into the engine's private `ctx` field in PR-9).
     const ctx = AudioEngine.getInstance().getAudioContext();
     if (!ctx) return;
     const coordinator = getCrossfadeCoordinator();
     if (!coordinator) return;
 
-    const djDur = getDj().crossfadeDurationSec;
-    const fadeSec = Math.max(0.01, Math.min(djDur, payload.remainingSeconds || djDur));
-    const bStartAt = ctx.currentTime;
-    const aEndTime = bStartAt + fadeSec;
+    // Ask the BACKEND for the next track + the full transition plan (which
+    // track, beat-match rate, intro start, downbeat delay, fade length). The
+    // decision logic lives server-side so it can be tuned with a backend deploy
+    // (no frontend reload); the browser only EXECUTES the plan via Web Audio.
+    const plan = await fetchAutoDjPlan({
+      currentId: currentTrackId,
+      positionSec: player.positionSeconds,
+      remainingSec: payload.remainingSeconds || dj.crossfadeDurationSec,
+      crossfadeSec: dj.crossfadeDurationSec,
+      recent: recentAutoDjPicks,
+    });
+    if (!plan || !plan.nextTrackId) return;
 
-    coordinator.scheduleCrossfade(aEndTime, bStartAt, currentTrackId, {
+    const libraryTrack = getLibrary().tracksById[plan.nextTrackId];
+    if (!libraryTrack) return;
+
+    // Remember the pick so the server can avoid immediate repeats next time.
+    recentAutoDjPicks.push(plan.nextTrackId);
+    if (recentAutoDjPicks.length > 10) recentAutoDjPicks.shift();
+
+    // Wait for the outgoing downbeat (from the plan), then run the blend.
+    if (plan.delaySec > 0) await new Promise((r) => setTimeout(r, plan.delaySec * 1000));
+    if (!getDj().isAutoDjEnabled) return; // user turned Auto-DJ off during the wait
+
+    const fadeSec = Math.max(0.5, plan.fadeSec);
+    const bStartAt = ctx.currentTime;
+
+    // The coordinator owns only the gain ramp + "crossfade active" handle. The
+    // engine's `crossfadeTo` does the audible work (gain, bass swap, filter
+    // sweep, echo, beat-match) — all in-browser Web Audio.
+    coordinator.scheduleCrossfade(bStartAt + fadeSec, bStartAt, currentTrackId, {
       durationSec: fadeSec,
-      eqSwapEnabled: true,
-      eqRampDurationSec: Math.min(4, fadeSec),
-      eqProfileA: eqProfileForFadeOut('a'),
-      eqProfileB: eqProfileForFadeOut('b'),
+      eqSwapEnabled: false,
     });
 
-    // Start the next track's playback. The engine's rAF-based
-    // crossfade handles the actual HTMLAudioElement swap; the
-    // coordinator's AudioParam automation is the spectral
-    // (gain + EQ) crossfade. They run on the same window so the
-    // listener hears a single crossfade.
-    player.setCurrentTrack(next.id);
+    player.setCurrentTrack(plan.nextTrackId);
     player.setPlaybackState('loading');
     try {
       await AudioEngine.getInstance().crossfadeTo(
-        { fileRef: libraryTrack.fileRef, trackId: next.id },
+        { fileRef: libraryTrack.fileRef, trackId: plan.nextTrackId },
         fadeSec,
+        {
+          bassSwap: true,
+          ...(plan.playbackRate !== 1 ? { playbackRate: plan.playbackRate } : {}),
+          ...(plan.startAtSec > 0 ? { startAtSec: plan.startAtSec } : {}),
+        },
       );
+      if (plan.playbackRate !== 1) {
+        AudioEngine.getInstance().glideActiveDeckRate(1, Math.min(10, Math.max(5, fadeSec)));
+      }
     } catch {
       // The engine's own onError event surfaces the failure; swallow
       // the rejected promise so the controller doesn't throw.

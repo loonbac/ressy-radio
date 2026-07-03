@@ -1,0 +1,426 @@
+/*
+ * NavigationSidebar — left-rail styles consumed by NavigationSidebar.tsx.
+ *
+ * LOON aesthetic:
+ *   - Dark card surface with a taupe right border (matches layout.css
+ *     `.shell-grid > [data-area='queue']` treatment for visual symmetry).
+ *   - Cyan accent on the active nav item (left border + cyan text + faint
+ *     cyan background tint), mirroring the TrackTable / PlaylistList
+ *     selection treatment.
+ *   - Source picker slot at the bottom so the user can rescan the library
+ *     without leaving the navigation surface.
+ *
+ * All colors / radii / fonts pull from src/styles/tokens.css — no raw
+ * values, no per-component redefinitions.
+ */
+
+/* ------------------------------------------------------------------ *
+ * Sidebar root                                                        *
+ * ------------------------------------------------------------------ */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  /* Fill the flex parent (AppShell .sidebar cell) exactly and allow internal
+     shrink, so the playlists section (.navSection) is the single scroll region
+     and the header + footer (with the Settings button) stay pinned and fully
+     visible — never overflowing under the player bar. */
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1rem 0;
+  background: var(--color-card-bg);
+  border-right: 1px solid var(--color-border);
+  overflow: hidden;
+}
+
+.sidebarHeader {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 1rem 1rem 0.875rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+  background: var(--color-card-bg);
+}
+
+/* Brand row: mascot avatar + the stacked brand/subtitle text. */
+.sidebarBrandRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+/* Mascot avatar — circular crop framed on the face/headphones. */
+.sidebarLogo {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+  border: 1px solid var(--color-dark-cyan);
+  background: var(--color-surface-elevated);
+}
+
+/* BPM-synced pendulum tick (metronome feel) — the logo rocks left↔right, one
+   tick per beat. The duration (one beat) is set inline from the current track's
+   BPM; `alternate` makes it swing back the other way. Only active while playing. */
+.sidebarLogoSpinning {
+  animation-name: sidebarLogoTick;
+  animation-timing-function: ease-in-out;
+  animation-direction: alternate;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@keyframes sidebarLogoTick {
+  from {
+    transform: rotate(-18deg);
+  }
+  to {
+    transform: rotate(18deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebarLogoSpinning {
+    animation: none;
+  }
+}
+
+.sidebarBrandGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* Right-side header actions: theme toggle + settings gear. */
+.sidebarHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
+}
+
+/* Gear button — opens the settings modal. */
+.settingsButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  background: transparent;
+  border: none;
+  border-radius: var(--control-radius);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: 0.14s ease;
+}
+
+.settingsButton:hover {
+  color: var(--color-text);
+  background: var(--color-card-hover-bg);
+}
+
+.settingsButton:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+.sidebarBrand {
+  font-family: var(--font-sans);
+  font-size: 1.125rem;
+  color: var(--color-text);
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sidebarSubtitle {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * Nav items                                                           *
+ * ------------------------------------------------------------------ */
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0;
+  flex-shrink: 0;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 1rem 0.5rem 0.875rem;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.navItem:hover {
+  background: var(--color-card-hover-bg);
+  color: var(--color-text);
+}
+
+.navItem:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: -2px;
+}
+
+.navItemActive {
+  border-left-width: 3px;
+  border-left-color: var(--color-cyan);
+  color: var(--color-text);
+  background: var(--color-card-hover-bg);
+}
+
+.navItemActive:hover {
+  background: var(--color-card-hover-bg);
+  color: var(--color-text);
+}
+
+.navItemIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  flex-shrink: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.navItemLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------------------------------------------ *
+ * Section labels (grouping)                                           *
+ * ------------------------------------------------------------------ */
+
+.navSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0;
+  margin: 0;
+  /* Allow the playlist list to scroll inside the section instead of
+     expanding the sidebar past the viewport. The footer still sticks
+     to the bottom because `.sidebarFooter` uses `margin-top: auto`. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.navSectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 0.25rem 1rem;
+  font-family: var(--font-sans);
+  font-size: 0.65625rem;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.navSectionHeaderCount {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * Playlists list                                                      *
+ * ------------------------------------------------------------------ */
+
+.playlistList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0 0.5rem;
+}
+
+.playlistItem {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.playlistItem:hover {
+  background: var(--color-card-hover-bg);
+  color: var(--color-text);
+}
+
+.playlistItem:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: -2px;
+}
+
+.playlistItemActive {
+  border-left-width: 3px;
+  border-left-color: var(--color-cyan);
+  color: var(--color-text);
+  background: var(--color-card-hover-bg);
+}
+
+.playlistItemActive:hover {
+  background: var(--color-card-hover-bg);
+}
+
+.playlistItemName {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playlistItemCount {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+  background: var(--color-input-bg);
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+}
+
+.playlistItemActive .playlistItemCount {
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+}
+
+.playlistListEmpty {
+  padding: 0.5rem 0.75rem;
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* ------------------------------------------------------------------ *
+ * Sidebar footer (source picker + new playlist actions)              *
+ * ------------------------------------------------------------------ */
+
+.sidebarFooter {
+  /* Compact group at the bottom of the sidebar. `margin-top: auto`
+     pushes the footer down when the playlists section is short;
+     the parent's `display: flex; flex-direction: column; height: 100%`
+     gives `margin-top: auto` something to push against. */
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 0.75rem;
+  border-top: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.newPlaylistButton {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+/* Separator between the library-source block and the Settings button so the
+   bottom utility action reads as distinct, not glued to the box above. Uses the
+   stronger border colour + generous margin so it's actually visible on the
+   card surface. */
+.footerDivider {
+  height: 1px;
+  background: var(--color-border-strong);
+  margin: 0.5rem 0.25rem;
+}
+
+/* Full-width "Settings" button at the very bottom of the footer (moved here
+   from the header, which now only holds the theme toggle). */
+.settingsFooterButton {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--color-input-bg);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: 0.14s ease;
+}
+
+.settingsFooterButton:hover {
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+  background: var(--color-card-hover-bg);
+}
+
+.settingsFooterButton:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+/* The scan-status badge used to live here (`.scanBadge` + modifiers +
+   `.scanBadgeSpinner` + `@keyframes navigation-spin`). It was removed when
+   the SourcePicker took over surfacing the inline scan-status pill; the
+   sidebar footer no longer duplicates the indicator. The CSS rules were
+   dropped to avoid a no-op cascade that could mask future regressions. */
+
+@media (prefers-reduced-motion: reduce) {
+  .navItem,
+  .playlistItem {
+    transition: none;
+  }
+}

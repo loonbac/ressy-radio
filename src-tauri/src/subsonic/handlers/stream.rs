@@ -60,7 +60,8 @@ pub async fn stream(
         }
     };
 
-    let track = match state.library.track(id) {
+    let library = state.library.load();
+    let track = match library.track(id) {
         Some(t) => t,
         None => {
             // Subsonic envelope even on a "binary" endpoint — clients parse

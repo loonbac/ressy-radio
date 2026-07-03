@@ -54,12 +54,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/getLicense.view", get(get_license));
 
     Router::new()
-        .nest("/rest", public.merge(protected))
         // PR-3 W2: unknown `/rest/*` paths return a Subsonic code-70
-        // envelope (DataNotFound) with HTTP 200. We deliberately do NOT
-        // 404 here — Subsonic clients inspect the envelope, not the
-        // HTTP status, so a 404 with no JSON would be unparseable.
-        .fallback(unknown_route_envelope)
+        // envelope (DataNotFound) with HTTP 200 — Subsonic clients inspect
+        // the envelope, not the HTTP status. Scoped to the `/rest` nest so
+        // the web server can own the top-level fallback (SPA static files).
+        .nest("/rest", public.merge(protected).fallback(unknown_route_envelope))
         .with_state(state)
 }
 

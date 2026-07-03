@@ -1,8 +1,21 @@
 /// <reference types="vitest" />
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import wasm from 'vite-plugin-wasm';
 import topLevelAwait from 'vite-plugin-top-level-await';
+
+// Bake the current app version (from public/version.json — the single source,
+// also served at /version.json) into the bundle so the running SPA can compare
+// its own version against the deployed one and prompt an auto-update.
+const APP_VERSION: string = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL('./public/version.json', import.meta.url), 'utf8'))
+      .version;
+  } catch {
+    return '0.0.0';
+  }
+})();
 
 // Tauri-aware Vite config.
 // - clearScreen: false keeps Cargo's build output visible during `tauri dev`.
@@ -17,6 +30,9 @@ import topLevelAwait from 'vite-plugin-top-level-await';
 // WASM support must come first so file:// imports of .wasm resolve.
 export default defineConfig({
   plugins: [wasm(), topLevelAwait(), react()],
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+  },
   clearScreen: false,
   envPrefix: ['VITE_', 'TAURI_'],
   server: {

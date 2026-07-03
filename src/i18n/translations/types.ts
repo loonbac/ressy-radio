@@ -17,7 +17,7 @@ export interface Translations {
   app: { brand: string; subtitle: string };
   /** Document title: rendered as `${app.brand} — ${app.subtitle}`. */
   documentTitle: (brand: string, subtitle: string) => string;
-  nav: { library: string; artists: string; albums: string; playlists: string };
+  nav: { library: string; artists: string; albums: string; playlists: string; uploads: string };
   navAria: { sections: string; navigation: string };
   scan: {
     idle: string;
@@ -55,6 +55,7 @@ export interface Translations {
   };
   /** Library surface — section titles, search bar, filter bar, error states. */
   library: {
+    playAllShuffle: string;
     sectionTitle: {
       library: string;
       artists: string;
@@ -76,6 +77,20 @@ export interface Translations {
       fieldArtist: string;
       fieldAlbum: string;
       fieldYear: string;
+      /** Placeholder shown inside the Genre text filter input. */
+      genrePlaceholder: string;
+      /** Placeholder shown inside the Artist text filter input. */
+      artistPlaceholder: string;
+      /** Placeholder shown inside the Album text filter input. */
+      albumPlaceholder: string;
+      /** Placeholder shown inside the year-range "from" input. */
+      yearFromPlaceholder: string;
+      /** Placeholder shown inside the year-range "to" input. */
+      yearToPlaceholder: string;
+      /** Aria label for the year-range "from" input. */
+      yearFromAria: string;
+      /** Aria label for the year-range "to" input. */
+      yearToAria: string;
       removeAria: (label: string) => string;
     };
     empty: {
@@ -132,6 +147,10 @@ export interface Translations {
     queue: string;
     queueToggle: string;
     queueToggleTitle: string;
+    /** Aria / title for the loudness-normalizer toggle button. */
+    normalizeToggle: string;
+    /** Aria / title for the loudness-normalizer toggle button when active. */
+    normalizeToggleOn: string;
     regionAria: string;
     compatibilityFlac: string;
     compatibilityWebAudio: string;
@@ -154,6 +173,11 @@ export interface Translations {
     shuffleOn: string;
     /** Header status label when shuffle is disabled. */
     shuffleOff: string;
+    /** First-launch tip banner copy (PR-13 UI polish). */
+    tipTitle: string;
+    tipBody: string;
+    /** Aria label for the queue tip dismiss button. */
+    tipDismissAria: string;
     /** Aria label for a queue row's "play" action. */
     rowPlayAria: (title: string, artist: string) => string;
     /** Aria label for a queue row's remove button. */
@@ -208,6 +232,17 @@ export interface Translations {
     unsupported: string;
     success: string;
   };
+  /** Onboarding copy for the library first-launch empty state. Three
+   *  numbered steps + the hero subtitle. Step labels are short nouns;
+   *  descriptions explain what happens at that step. */
+  onboarding: {
+    step1Label: string;
+    step1Description: string;
+    step2Label: string;
+    step2Description: string;
+    step3Label: string;
+    step3Description: string;
+  };
   shell: {
     aria: string;
   };
@@ -218,6 +253,54 @@ export interface Translations {
     label: string;
     en: string;
     es: string;
+  };
+  /** Settings modal (gear button in the sidebar header). */
+  theme: {
+    /** Aria/title for the toggle when currently dark (click → light). */
+    switchToLight: string;
+    /** Aria/title for the toggle when currently light (click → dark). */
+    switchToDark: string;
+  };
+  settings: {
+    /** Section label above the accent-colour picker. */
+    accentColor: string;
+    /** Modal title. */
+    title: string;
+    /** Section label above the language selector. */
+    language: string;
+    /** Aria label for the gear button that opens settings. */
+    open: string;
+    /** Aria label for the close button. */
+    dismiss: string;
+    /** Section label above the account/session block. */
+    account: string;
+    /** Log-out button label. */
+    logout: string;
+  };
+  /** Track details modal — file metadata + server analysis. */
+  details: {
+    metadata: string;
+    analysis: string;
+    title: string;
+    artist: string;
+    album: string;
+    albumArtist: string;
+    year: string;
+    trackNumber: string;
+    genre: string;
+    duration: string;
+    format: string;
+    bitrate: string;
+    size: string;
+    path: string;
+    /** Badge shown when the server has analysed the track. */
+    analyzed: string;
+    /** Shown while the server hasn't analysed the track yet. */
+    analyzing: string;
+    bpm: string;
+    key: string;
+    /** Aria label for the per-row info button. */
+    open: (title: string) => string;
   };
   /**
    * Auto-DJ UI surface. Keys map directly to the components under

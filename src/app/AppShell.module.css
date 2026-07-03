@@ -1,0 +1,129 @@
+/*
+ * AppShell — top-level CSS grid layout consumed by AppShell.tsx.
+ *
+ * The named-area template is defined in src/styles/layout.css as
+ * `--shell-grid` (consumed by AppShell.tsx via `grid-template-areas`) and
+ * exposes four areas (sidebar / main / queue / player). This module owns
+ * the slot classes that AppShell.tsx renders, the row/column sizing, the
+ * responsive narrow-viewport collapses, and the `.player` flex-column
+ * stack that hosts the VisualizerPanel above the NowPlayingBar.
+ *
+ * All dimensions pull from src/styles/tokens.css — no raw values, no
+ * per-component redefinitions.
+ */
+
+/* ------------------------------------------------------------------ *
+ * Shell root                                                          *
+ * ------------------------------------------------------------------ */
+
+.shell {
+  display: grid;
+  /* `--shell-grid` (declared in src/styles/layout.css) is the full
+     `grid-template` shorthand: named areas + row sizes + slash + column
+     sizes. `grid-template-areas` only accepts area strings, so the whole
+     declaration has to use the shorthand property. The row/column track
+     sizes live inside the template; we don't redeclare them here. */
+  grid-template: var(--shell-grid);
+  /* `--app-zoom` (set by useInterfaceZoom) is the per-engine divisor that keeps
+     the shell exactly one viewport under CSS zoom: ≈zoom on Chromium (which does
+     not scale vh), ≈1 on WebKitGTK (which does). Without it the shell renders at
+     viewport × zoom and the bottom bar / footer get cut off. Falls back to 1. */
+  width: calc(100vw / var(--app-zoom, 1));
+  height: calc(100vh / var(--app-zoom, 1));
+  background: var(--color-bg);
+  position: relative;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ *
+ * Area slots — explicit selectors so AppShell.tsx can opt out of      *
+ * the primitive `.shell-grid` class and still target the areas.       *
+ * ------------------------------------------------------------------ */
+
+.sidebar {
+  grid-area: sidebar;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* Flex column so the NavigationSidebar child stretches to exactly this cell's
+     height and its internal playlists section (flex:1) can shrink/scroll —
+     keeping the header + footer (with the Settings button) pinned and fully
+     visible instead of overflowing under the player bar. */
+  display: flex;
+  flex-direction: column;
+}
+
+.main {
+  grid-area: main;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--color-bg);
+  /* Defensive padding so any feature surface rendered here is not flush
+     against the grid edges. Feature workspaces (e.g. MainWorkspace) can
+     still add their own inner padding on top of this. */
+  padding: 1rem;
+  box-sizing: border-box;
+}
+
+.queue {
+  grid-area: queue;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-card-bg);
+  border-left: 1px solid var(--color-taupe);
+}
+
+.player {
+  grid-area: player;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-card-bg);
+  border-top: 1px solid var(--color-taupe);
+  z-index: 10;
+}
+
+/* When the queue slot is empty (no children passed), collapse its track
+   so the main column expands to fill the full width. */
+.queueEmpty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ *
+ * Responsive collapses                                               *
+ * ------------------------------------------------------------------ */
+
+/* Narrow viewport: collapse the queue panel into a slide-over rather than
+   fighting for horizontal space with the library/playlist content. The
+   narrow-viewport media queries used to live in `src/styles/layout.css`
+   against a dead `.shell-grid` class; this module now owns them so the
+   selectors match the actual slot classes emitted by AppShell.tsx. */
+@media (max-width: 64rem) {
+  .shell {
+    grid-template-areas:
+      'sidebar main'
+      'player player';
+    grid-template-columns: var(--shell-sidebar-width) minmax(0, 1fr);
+  }
+
+  .shell .queue {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .shell {
+    grid-template-areas:
+      'main'
+      'player';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell .sidebar {
+    display: none;
+  }
+}

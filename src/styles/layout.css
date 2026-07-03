@@ -1,0 +1,26 @@
+/*
+ * Layout primitives — the `--shell-grid` named-area template consumed by
+ * `src/app/AppShell.module.css`.
+ *
+ * Tokens (`--shell-sidebar-width`, `--shell-player-height`) are declared in
+ * tokens.css. This file only exposes the grid-area template as a custom
+ * property so AppShell.tsx can import it once and the named-area strings
+ * stay in a single source of truth.
+ *
+ * The slot classes (`.shell`, `.sidebar`, `.main`, `.queue`, `.player`) and
+ * the responsive narrow-viewport collapses (≤64rem hides queue, ≤40rem hides
+ * sidebar) live in `src/app/AppShell.module.css` — that module owns the
+ * selectors that target the actual elements AppShell.tsx renders.
+ *
+ * Grid regions (referenced by name via the `--shell-grid` template):
+ *   sidebar — fixed-width navigation rail on the left.
+ *   main    — primary workspace (library / playlist / etc.).
+ *   queue   — optional right-hand queue panel (collapsed by default).
+ *   player  — bottom area that hosts VisualizerPanel + NowPlayingBar.
+ */
+:root {
+  --shell-grid:
+    'sidebar main queue' 1fr
+    'player player player' var(--shell-player-height)
+    / var(--shell-sidebar-width) 1fr minmax(0, 22rem);
+}

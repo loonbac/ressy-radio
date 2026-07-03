@@ -1,0 +1,225 @@
+/* Upload + admin review — "Subir música" main workspace. */
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1rem 1.25rem 2rem;
+  max-width: 48rem;
+  width: 100%;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.whoami {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.whoami code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.adminBadge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-cyan) 18%, transparent);
+  color: var(--color-cyan);
+}
+
+.trackItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.reason {
+  font-size: 0.75rem;
+  color: #ff8f8f;
+  padding-left: 0.1rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sectionLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 1.1rem 1rem;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--card-radius);
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  text-align: center;
+  cursor: pointer;
+  transition: 0.14s ease;
+}
+
+.dropzone:hover,
+.dropzoneOver {
+  border-color: var(--color-cyan);
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-cyan) 8%, transparent);
+}
+
+.progressWrap {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.progressBar {
+  height: 100%;
+  background: var(--color-cyan);
+  transition: width 0.1s linear;
+}
+
+.message {
+  font-size: 0.82rem;
+  color: var(--color-cyan);
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+.list {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rowName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.83rem;
+  color: var(--color-text);
+}
+
+.rowMeta {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.badge_pending {
+  color: #f5c451;
+  border-color: color-mix(in srgb, #f5c451 55%, transparent);
+}
+
+.badge_approved {
+  color: var(--color-cyan);
+  border-color: var(--color-dark-cyan);
+}
+
+.badge_rejected {
+  color: #ff6b6b;
+  border-color: color-mix(in srgb, #ff6b6b 55%, transparent);
+}
+
+.reviewRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+}
+
+.reviewInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.reviewActions {
+  display: flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.approve,
+.reject {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--color-border);
+  background: transparent;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.14s ease;
+}
+
+.approve {
+  color: var(--color-cyan);
+}
+.approve:hover {
+  border-color: var(--color-cyan);
+  background: color-mix(in srgb, var(--color-cyan) 10%, transparent);
+}
+
+.reject {
+  color: #ff6b6b;
+}
+.reject:hover {
+  border-color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.08);
+}

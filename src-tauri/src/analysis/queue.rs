@@ -121,13 +121,16 @@ impl AnalysisQueue {
             // Run the synthetic extractor (deterministic BPM/key/Camelot
             // derived from mtime_hash). PR-9/10 will swap this for the
             // real essentia.js worker invocation.
-            let extracted = extract_synthetic(&head.track_path, head.mtime_hash);
+            let extracted = extract(&head.track_path, head.mtime_hash);
             let row = AnalysisRow {
                 track_path: head.track_path.clone(),
                 mtime_hash: head.mtime_hash,
                 bpm: extracted.bpm,
                 key: extracted.key,
                 camelot: extracted.camelot,
+                beat_offset: extracted.beat_offset,
+                intro_start: extracted.intro_start,
+                energy: extracted.energy,
                 processed_at: db::now_ms(),
             };
             // Upsert the result, then drop the queue row.
@@ -163,13 +166,16 @@ impl AnalysisQueue {
                 }
             }
             // Cache miss or stale — run the extractor.
-            let extracted = extract_synthetic(&path, mtime_hash);
+            let extracted = extract(&path, mtime_hash);
             let row = AnalysisRow {
                 track_path: path.clone(),
                 mtime_hash,
                 bpm: extracted.bpm,
                 key: extracted.key,
                 camelot: extracted.camelot,
+                beat_offset: extracted.beat_offset,
+                intro_start: extracted.intro_start,
+                energy: extracted.energy,
                 processed_at: db::now_ms(),
             };
             db::upsert_analysis(&conn, &row)?;
@@ -200,6 +206,12 @@ impl AnalysisQueue {
             }
         }
         Ok(processed)
+    }
+
+    /// Every analysed row in the cache. Used by the web `getAnalysis` endpoint.
+    pub fn all_analysis(&self) -> Result<Vec<AnalysisRow>, QueueError> {
+        let conn = self.inner.db.lock().map_err(|_| QueueError::Poisoned)?;
+        Ok(db::list_all_analysis(&conn)?)
     }
 
     /// Number of pending rows in `analysis_queue`.
@@ -272,6 +284,22 @@ pub struct ExtractedAnalysis {
     pub bpm: f32,
     pub key: String,
     pub camelot: String,
+    /// Beat phase in seconds (offset to the first beat). Default 0.
+    pub beat_offset: f32,
+    /// Seconds to the first loud beat (skips leading silence). Default 0.
+    pub intro_start: f32,
+    /// Loudness/energy in [0, 1]. Default 0.5 (unknown → mid).
+    pub energy: f32,
+}
+
+/// Analyse a track: real DSP (decode + BPM + key) when the file is readable,
+/// falling back to the deterministic synthetic extractor otherwise (unreadable
+/// file, unsupported codec, or the in-memory test paths that don't exist).
+pub fn extract(track_path: &str, mtime_hash: u64) -> ExtractedAnalysis {
+    match super::analyzer::analyze_file(std::path::Path::new(track_path)) {
+        Ok(a) => a,
+        Err(_) => extract_synthetic(track_path, mtime_hash),
+    }
 }
 
 pub fn extract_synthetic(_track_path: &str, mtime_hash: u64) -> ExtractedAnalysis {
@@ -286,6 +314,9 @@ pub fn extract_synthetic(_track_path: &str, mtime_hash: u64) -> ExtractedAnalysi
         bpm,
         key: key.to_string(),
         camelot: camelot.to_string(),
+        beat_offset: 0.0,
+        intro_start: 0.0,
+        energy: 0.5,
     }
 }
 

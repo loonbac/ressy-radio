@@ -1,10 +1,10 @@
 /*
  * Auto-DJ UI surface — DjToggle, CrossfadePreview, AnalysisStatus, QrServerPanel.
  *
- * LOON aesthetic:
- *   - Dark card surface with a taupe right border on the section
- *     (matches `.navSection` treatment from NavigationSidebar.module.css).
- *   - Cyan accent when Auto-DJ is active (mirrors TransportControls).
+ * Clean Spotify-like dark theme:
+ *   - Neutral dark card surfaces with subtle borders.
+ *   - Cyan accent reserved for the active Auto-DJ state (no neon glow).
+ *   - Sans-serif for prose/labels; monospace kept only for numeric readouts.
  *   - All colors pull from src/styles/tokens.css — no raw hex literals.
  */
 
@@ -15,9 +15,11 @@
 .djSection {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem 0.75rem 0.75rem;
-  border-top: 1px solid var(--color-taupe);
+  gap: 0.625rem;
+  padding: 0.875rem 0.875rem 0.875rem 0.875rem;
+  border-top: 1px solid var(--color-border);
+  background: transparent;
+  flex-shrink: 0;
 }
 
 .djSectionHeader {
@@ -25,11 +27,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.65625rem;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--color-taupe);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  margin-bottom: 0.125rem;
 }
 
 .djSectionToggleRow {
@@ -47,14 +50,13 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--color-taupe);
-  border-radius: var(--control-radius);
-  background: #121016;
-  color: var(--color-beige);
-  font-family: var(--font-mono);
+  border: 1px solid var(--color-border);
+  border-radius: var(--pill-radius);
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
   font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 500;
   cursor: pointer;
   transition: 0.14s ease;
   width: 100%;
@@ -62,8 +64,7 @@
 }
 
 .djToggle:hover {
-  color: var(--color-cyan);
-  border-color: var(--color-dark-cyan);
+  border-color: var(--color-border-strong);
   background: var(--color-card-hover-bg);
 }
 
@@ -75,27 +76,25 @@
 .djToggleOn {
   border-color: var(--color-cyan);
   color: var(--color-cyan);
-  box-shadow: var(--crt-glow-cyan);
-  background: rgba(102, 255, 204, 0.04);
+  background: var(--color-accent-soft);
 }
 
 .djToggleOn:hover {
-  background: rgba(102, 255, 204, 0.08);
+  background: var(--color-accent-soft);
+  border-color: var(--color-cyan);
 }
 
 .djToggleDot {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--color-red);
-  box-shadow: 0 0 4px var(--color-red);
+  background: var(--color-text-muted);
   flex-shrink: 0;
   transition: 0.14s ease;
 }
 
 .djToggleOn .djToggleDot {
   background: var(--color-crt);
-  box-shadow: 0 0 6px var(--color-crt);
 }
 
 .djToggleLabel {
@@ -105,8 +104,7 @@
 
 .djToggleState {
   font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  color: var(--color-taupe);
+  color: var(--color-text-secondary);
   flex-shrink: 0;
 }
 
@@ -117,7 +115,6 @@
 .djToggle:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  box-shadow: none;
 }
 
 /* ------------------------------------------------------------------ *
@@ -136,24 +133,24 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-taupe);
+  color: var(--color-text-secondary);
 }
 
 .crossfadeValue {
   color: var(--color-cyan);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
 }
 
 .crossfadeRail {
   height: 0.4rem;
-  background: #171320;
-  border: 1px solid var(--color-taupe);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-border);
   position: relative;
-  border-radius: var(--control-radius);
+  border-radius: var(--pill-radius);
   overflow: hidden;
   cursor: pointer;
 }
@@ -181,13 +178,12 @@
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.4rem 0.5rem;
-  border: 1px solid var(--color-taupe);
+  border: 1px solid var(--color-border);
   border-radius: var(--control-radius);
   background: var(--color-card-bg);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.6875rem;
-  letter-spacing: 0.04em;
-  color: var(--color-beige);
+  color: var(--color-text);
 }
 
 .analysisHeader {
@@ -195,8 +191,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  text-transform: uppercase;
-  color: var(--color-taupe);
+  color: var(--color-text-secondary);
   font-size: 0.625rem;
 }
 
@@ -207,23 +202,24 @@
 }
 
 .analysisRowLabel {
-  color: var(--color-taupe);
-  text-transform: uppercase;
+  color: var(--color-text-secondary);
   font-size: 0.625rem;
 }
 
 .analysisRowValue {
   color: var(--color-cyan);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .analysisLast {
-  border-top: 1px dashed var(--color-taupe);
+  border-top: 1px dashed var(--color-border);
   padding-top: 0.25rem;
   margin-top: 0.15rem;
 }
 
 .analysisIdle {
-  color: var(--color-taupe);
+  color: var(--color-text-muted);
   font-style: italic;
 }
 
@@ -238,21 +234,19 @@
   justify-content: center;
   gap: 0.4rem;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--color-taupe);
-  border-radius: var(--control-radius);
-  background: #121016;
-  color: var(--color-beige);
-  font-family: var(--font-mono);
+  border: 1px solid var(--color-border);
+  border-radius: var(--pill-radius);
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
   font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 500;
   cursor: pointer;
   transition: 0.14s ease;
 }
 
 .qrButton:hover {
-  color: var(--color-cyan);
-  border-color: var(--color-dark-cyan);
+  border-color: var(--color-border-strong);
   background: var(--color-card-hover-bg);
 }
 
@@ -279,10 +273,9 @@
   max-width: 22rem;
   width: 100%;
   padding: 1rem;
-  background: var(--color-card-bg);
-  border: 1px solid var(--color-taupe);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
   border-radius: var(--card-radius);
-  box-shadow: var(--crt-glow-cyan);
 }
 
 .qrModalHeader {
@@ -293,27 +286,26 @@
 }
 
 .qrModalTitle {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.8125rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-cyan);
+  font-weight: 600;
+  color: var(--color-text);
   margin: 0;
 }
 
 .qrModalDismiss {
   background: transparent;
   border: 1px solid transparent;
-  color: var(--color-taupe);
-  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
   font-size: 0.75rem;
   cursor: pointer;
   padding: 0.2rem 0.4rem;
 }
 
 .qrModalDismiss:hover {
-  color: var(--color-cyan);
-  border-color: var(--color-dark-cyan);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
 }
 
 .qrFrame {
@@ -321,9 +313,9 @@
   align-items: center;
   justify-content: center;
   padding: 0.75rem;
-  background: var(--color-beige);
+  background: #ffffff;
   border-radius: var(--control-radius);
-  border: 1px solid var(--color-taupe);
+  border: 1px solid var(--color-border);
 }
 
 .qrFrame img {
@@ -339,9 +331,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.75rem;
-  color: var(--color-taupe);
+  color: var(--color-text-muted);
   text-align: center;
   padding: 0.5rem;
 }
@@ -355,12 +347,12 @@
 .qrUrl {
   flex: 1 1 auto;
   padding: 0.5rem 0.6rem;
-  background: #121016;
-  border: 1px solid var(--color-taupe);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-border);
   border-radius: var(--control-radius);
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  color: var(--color-beige);
+  color: var(--color-text-secondary);
   user-select: all;
   word-break: break-all;
   display: flex;
@@ -370,21 +362,19 @@
 .qrCopyButton {
   flex-shrink: 0;
   padding: 0.4rem 0.6rem;
-  background: #121016;
-  border: 1px solid var(--color-taupe);
-  border-radius: var(--control-radius);
-  color: var(--color-beige);
-  font-family: var(--font-mono);
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--pill-radius);
+  color: var(--color-text);
+  font-family: var(--font-sans);
   font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 500;
   cursor: pointer;
   transition: 0.14s ease;
 }
 
 .qrCopyButton:hover {
-  color: var(--color-cyan);
-  border-color: var(--color-dark-cyan);
+  border-color: var(--color-border-strong);
   background: var(--color-card-hover-bg);
 }
 
@@ -399,9 +389,9 @@
 }
 
 .qrInstructions {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.75rem;
-  color: var(--color-beige);
+  color: var(--color-text-secondary);
   margin: 0;
   line-height: 1.4;
 }

@@ -21,16 +21,17 @@ const PLAYLISTS: PlaylistSummary[] = [
 // ---------------------------------------------------------------------------
 
 interface RenderOverrides {
-  activeSection?: 'library' | 'artists' | 'albums' | 'tracks' | 'playlists' | 'search';
+  activeSection?: 'library' | 'artists' | 'albums' | 'tracks' | 'playlists' | 'search' | 'uploads';
   playlists?: PlaylistSummary[];
   scanStatus?: ScanState;
   sourceLabel?: string;
-  onNavigate?: (section: 'library' | 'artists' | 'albums' | 'tracks' | 'playlists' | 'search') => void;
+  onNavigate?: (section: 'library' | 'artists' | 'albums' | 'tracks' | 'playlists' | 'search' | 'uploads') => void;
   onSelectPlaylist?: (playlistId: string) => void;
   onCreatePlaylist?: () => void;
   onSelectSource?: () => void;
   onRescan?: () => void;
-  djSection?: React.ReactNode;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 function renderSidebar(overrides: RenderOverrides = {}) {
@@ -58,16 +59,16 @@ function renderSidebar(overrides: RenderOverrides = {}) {
 // ---------------------------------------------------------------------------
 
 describe('NavigationSidebar', () => {
-  it('renders all four navigation sections with their icons', () => {
+  it('renders all navigation sections with their icons', () => {
     renderSidebar();
 
     const nav = screen.getByTestId('navigation-sidebar-nav');
     const items = within(nav).getAllByTestId('navigation-sidebar-item');
 
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
 
     const sections = items.map((item) => item.getAttribute('data-section'));
-    expect(sections).toEqual(['library', 'artists', 'albums', 'playlists']);
+    expect(sections).toEqual(['library', 'artists', 'albums', 'playlists', 'uploads']);
 
     // Each item renders an inline-SVG icon glyph + label. We assert the
     // SVG by `data-icon` (exposed by `<Icon />`) so the test stays
@@ -198,27 +199,6 @@ describe('NavigationSidebar', () => {
     expect(playlistsItem!.getAttribute('data-active')).toBe('true');
   });
 
-  it('shows the source label inside SourcePicker when provided', () => {
-    renderSidebar({ sourceLabel: 'My FLAC Library' });
-
-    // SourcePicker renders the label verbatim in its label area; verify the
-    // testid and the copy are both present.
-    expect(screen.getByTestId('source-picker')).toBeInTheDocument();
-    expect(screen.getByText('My FLAC Library')).toBeInTheDocument();
-
-    // Rescan is offered when a source is set.
-    expect(screen.getByRole('button', { name: /rescan library source/i })).toBeInTheDocument();
-  });
-
-  it('shows "No folder selected" + Select Source when no sourceLabel is provided', () => {
-    renderSidebar({});
-
-    expect(screen.getByText(/no folder selected/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /select library source folder/i }),
-    ).toBeInTheDocument();
-  });
-
   it('fires onCreatePlaylist when the "New Playlist" footer button is clicked', async () => {
     const onCreatePlaylist = vi.fn();
     const user = userEvent.setup();
@@ -231,83 +211,46 @@ describe('NavigationSidebar', () => {
     expect(onCreatePlaylist).toHaveBeenCalledTimes(1);
   });
 
-  it('wires the SourcePicker Select Source / Rescan buttons to the right callbacks', async () => {
-    const onSelectSource = vi.fn();
-    const onRescan = vi.fn();
-    const user = userEvent.setup();
-    renderSidebar({ sourceLabel: 'Some Library', onSelectSource, onRescan });
-
-    await user.click(screen.getByRole('button', { name: /rescan library source/i }));
-    expect(onRescan).toHaveBeenCalledTimes(1);
-
-    // Switch to "no source" mode and verify Select Source wires correctly.
-    renderSidebar({ onSelectSource, onRescan });
-    await user.click(screen.getByRole('button', { name: /select library source folder/i }));
-    expect(onSelectSource).toHaveBeenCalledTimes(1);
-  });
-
-  it('surfaces the scan status through the SourcePicker status pill only', () => {
-    // The sidebar footer used to render an additional `scan-badge` next to
-    // the SourcePicker; that duplicate indicator was removed in the
-    // post-PR-9 visual fix. The SourcePicker is the single source of
-    // truth for scan status — its inline pill must reflect the same
-    // `scanning` state the workspace's StatusPanel does.
-    renderSidebar({ scanStatus: 'scanning' });
-
-    expect(screen.getByTestId('source-picker-status')).toHaveTextContent(/scanning/i);
-    expect(screen.getByTestId('source-picker-spinner')).toBeInTheDocument();
-
-    // The old sidebar scan badge must NOT be rendered anymore.
-    expect(screen.queryByTestId('navigation-sidebar-scan-badge')).toBeNull();
-    expect(screen.queryByTestId('navigation-sidebar-scan-spinner')).toBeNull();
-  });
-
-  it('surfaces scanStatus="error" through the SourcePicker status pill', () => {
-    renderSidebar({ scanStatus: 'error' });
-
-    expect(screen.getByTestId('source-picker-status')).toHaveTextContent(/scan failed/i);
-
-    // No sidebar-only scan badge in the new layout.
-    expect(screen.queryByTestId('navigation-sidebar-scan-badge')).toBeNull();
-    expect(screen.queryByTestId('navigation-sidebar-scan-spinner')).toBeNull();
-  });
 
   // -----------------------------------------------------------------------
-  // djSection slot (PR-5)
+  // Settings button + modal
   // -----------------------------------------------------------------------
 
-  it('does not render the djSection slot when no slot is provided', () => {
+  it('renders a settings (gear) button in the header and no settings modal by default', () => {
     renderSidebar();
-    expect(screen.queryByTestId('navigation-sidebar-dj-section')).toBeNull();
+    expect(screen.getByTestId('navigation-sidebar-settings-button')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-modal')).toBeNull();
   });
 
-  it('renders the djSection slot between the playlist list and the footer', () => {
-    const djSlot = (
-      <div data-testid="dj-slot-mock">
-        <span data-testid="dj-slot-label">DJ Slot</span>
-      </div>
-    );
-    renderSidebar({ djSection: djSlot });
+  it('opens the settings modal when the gear button is clicked', async () => {
+    const user = userEvent.setup();
+    renderSidebar();
 
-    const slot = screen.getByTestId('navigation-sidebar-dj-section');
-    expect(slot).toBeInTheDocument();
-    expect(within(slot).getByTestId('dj-slot-mock')).toBeInTheDocument();
-    expect(within(slot).getByTestId('dj-slot-label')).toHaveTextContent('DJ Slot');
+    await user.click(screen.getByTestId('navigation-sidebar-settings-button'));
 
-    // The slot must be visually between the playlists section and the
-    // sidebar footer. The DOM order check (playlists-section → dj-slot →
-    // footer) is the strongest assertion available in jsdom.
-    const sidebar = screen.getByTestId('navigation-sidebar');
-    const playlists = screen.getByTestId('navigation-sidebar-playlists-section');
-    const footer = screen.getByTestId('navigation-sidebar-footer');
-    expect(
-      sidebar.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      playlists.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      slot.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    // The modal holds the relocated config: the language selector + the DJ
+    // control block (Auto-DJ toggle).
+    const modal = screen.getByTestId('settings-modal');
+    expect(modal).toBeInTheDocument();
+    expect(within(modal).getByTestId('language-selector-trigger')).toBeInTheDocument();
+    expect(within(modal).getByTestId('dj-toggle')).toBeInTheDocument();
+  });
+
+  it('shows the theme toggle and fires onToggleTheme when clicked', async () => {
+    const user = userEvent.setup();
+    const onToggleTheme = vi.fn();
+    renderSidebar({ theme: 'dark', onToggleTheme });
+
+    const toggle = screen.getByTestId('navigation-sidebar-theme-toggle');
+    // Dark theme shows the sun glyph (click → switch to light).
+    expect(toggle.querySelector('[data-icon="sun"]')).not.toBeNull();
+
+    await user.click(toggle);
+    expect(onToggleTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the theme toggle when onToggleTheme is not provided', () => {
+    renderSidebar();
+    expect(screen.queryByTestId('navigation-sidebar-theme-toggle')).toBeNull();
   });
 });
