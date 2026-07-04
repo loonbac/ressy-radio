@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../../components/common/Icon';
 import {
-  fetchMe,
   listMyUploads,
   listPendingUploads,
   reviewUpload,
   uploadFlacFiles,
-  type Me,
+  MAX_UPLOAD_BYTES,
   type UploadItem,
 } from '../../services/uploads';
+import { fetchSession, getCachedSession, type SessionUser } from '../../services/session';
 import styles from './upload.module.css';
 
 function formatBytes(bytes: number): string {
@@ -37,7 +37,7 @@ function statusLabel(status: string): string {
  * approve/reject (reject asks for a reason shown to the uploader).
  */
 function UploadWorkspace() {
-  const [me, setMe] = useState<Me | null>(null);
+  const [me, setMe] = useState<SessionUser | null>(() => getCachedSession() ?? null);
   const [mine, setMine] = useState<UploadItem[]>([]);
   const [pending, setPending] = useState<UploadItem[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -50,7 +50,7 @@ function UploadWorkspace() {
   const refreshPending = useCallback(async () => setPending(await listPendingUploads()), []);
 
   useEffect(() => {
-    void fetchMe().then(setMe);
+    void fetchSession().then(setMe);
     void refreshMine();
   }, [refreshMine]);
 
@@ -70,12 +70,30 @@ function UploadWorkspace() {
       setProgress(0);
       setMessage('');
       try {
-        const res = await uploadFlacFiles(files, setProgress);
-        setMessage(
-          `Subido${res.staged === 1 ? '' : 's'} ${res.staged} — pendiente${
-            res.staged === 1 ? '' : 's'
-          } de aprobación` + (res.skipped ? ` · ${res.skipped} omitido(s)` : ''),
-        );
+        // One request per file — a single batch POST over ~100 MB dies at
+        // Cloudflare's edge without a useful error. Progress shows "i/n".
+        const res = await uploadFlacFiles(files, (fraction, fileIndex, fileCount) => {
+          setProgress(fraction);
+          if (fileCount > 0) setMessage(`Subiendo ${fileIndex}/${fileCount}…`);
+        });
+        const parts: string[] = [];
+        if (res.staged > 0) {
+          parts.push(
+            `Subido${res.staged === 1 ? '' : 's'} ${res.staged} — pendiente${
+              res.staged === 1 ? '' : 's'
+            } de aprobación`,
+          );
+        }
+        if (res.skipped > 0) parts.push(`${res.skipped} omitido(s)`);
+        if (res.oversized.length > 0) {
+          parts.push(
+            `demasiado grande(s) para subir por la web (máx. ${Math.floor(
+              MAX_UPLOAD_BYTES / (1024 * 1024),
+            )} MB): ${res.oversized.join(', ')}`,
+          );
+        }
+        if (res.failed.length > 0) parts.push(`con error (reintenta): ${res.failed.join(', ')}`);
+        setMessage(parts.length > 0 ? parts.join(' · ') : 'No se subió ningún archivo.');
         await refreshMine();
         if (me?.isAdmin) await refreshPending();
       } catch {
@@ -116,7 +134,7 @@ function UploadWorkspace() {
       {/* Upload dropzone */}
       <section className={styles.section} data-testid="upload-section">
         <div
-          className={[styles.dropzone, dragOver ? styles.dropzoneOver : ''].filter(Boolean).join(' ')}
+          className={[styles.dropzone, dragOver ? `${styles.dropzoneOver} anim-pulse` : ''].filter(Boolean).join(' ')}
           onDragOver={(e) => {
             e.preventDefault();
             setDragOver(true);
@@ -145,11 +163,11 @@ function UploadWorkspace() {
         </div>
 
         {uploading ? (
-          <div className={styles.progressWrap} data-testid="upload-progress">
+          <div className={`${styles.progressWrap} anim-rise-in`} data-testid="upload-progress">
             <div className={styles.progressBar} style={{ width: `${Math.round(progress * 100)}%` }} />
           </div>
         ) : null}
-        {message ? <div className={styles.message}>{message}</div> : null}
+        {message ? <div className={`${styles.message} anim-rise-in`}>{message}</div> : null}
         <p className={styles.hint}>
           Tus subidas quedan <strong>pendientes</strong> hasta que un administrador las apruebe. Al
           aprobarse aparecen en Álbumes automáticamente. Se guardan tal cual, sin recompresión, para
@@ -165,7 +183,7 @@ function UploadWorkspace() {
         ) : (
           <ul className={styles.list} data-testid="my-uploads">
             {mine.map((u) => (
-              <li key={u.id} className={styles.trackItem}>
+              <li key={u.id} className={`${styles.trackItem} anim-rise-in`}>
                 <div className={styles.row}>
                   <span className={styles.rowName} title={u.filename}>
                     {u.filename}

@@ -6,12 +6,6 @@
  * indexed + analysed automatically) or reject (deleted).
  */
 
-export interface Me {
-  id: string;
-  name: string;
-  isAdmin: boolean;
-}
-
 export interface UploadItem {
   id: string;
   uploaderId: string;
@@ -24,36 +18,37 @@ export interface UploadItem {
   reason?: string | null;
 }
 
-/** Current session user + whether they're an admin, or null if not signed in. */
-export async function fetchMe(): Promise<Me | null> {
-  try {
-    const r = await fetch('/auth/me', { credentials: 'same-origin', cache: 'no-store' });
-    if (!r.ok) return null;
-    const d = (await r.json()) as { id?: string; name?: string; isAdmin?: boolean };
-    if (typeof d.name !== 'string') return null;
-    return { id: d.id ?? '', name: d.name, isAdmin: d.isAdmin === true };
-  } catch {
-    return null;
-  }
+/**
+ * Per-file size cap for web uploads. Cloudflare's proxy (which fronts
+ * radio.loonbac-dev.moe) rejects request bodies over 100 MB on the free plan,
+ * so anything bigger dies at the edge with no useful error — we refuse it
+ * client-side with a clear message instead.
+ */
+export const MAX_UPLOAD_BYTES = 95 * 1024 * 1024;
+
+export interface UploadResult {
+  staged: number;
+  skipped: number;
+  /** Filenames whose request failed (network / server error). */
+  failed: string[];
+  /** Filenames refused client-side for exceeding `MAX_UPLOAD_BYTES`. */
+  oversized: string[];
 }
 
-/**
- * Upload FLAC files with progress. Resolves with how many were staged / skipped.
- * Uses XHR so the caller can show an upload progress bar (fetch can't report it).
- */
-export function uploadFlacFiles(
-  files: File[],
-  onProgress?: (fraction: number) => void,
+/** One file → one POST. Resolves with the server's staged/skipped counts. */
+function uploadOne(
+  file: File,
+  onProgress: (loadedBytes: number) => void,
 ): Promise<{ staged: number; skipped: number }> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
-    for (const f of files) form.append('files', f, f.name);
+    form.append('files', file, file.name);
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/uploads', true);
     xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => {
-      if (onProgress && e.lengthComputable) onProgress(e.loaded / e.total);
+      if (e.lengthComputable) onProgress(e.loaded);
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -70,6 +65,56 @@ export function uploadFlacFiles(
     xhr.onerror = () => reject(new Error('network error'));
     xhr.send(form);
   });
+}
+
+/**
+ * Upload FLAC files with progress, ONE REQUEST PER FILE (sequential). A single
+ * multipart POST with several FLACs easily exceeds Cloudflare's 100 MB
+ * per-request cap and the whole batch silently dies at the edge; per-file
+ * requests keep each POST small and let one failure not sink the rest.
+ * Uses XHR so the caller can show an upload progress bar (fetch can't report it).
+ *
+ * `onProgress` receives the overall fraction across all files plus the
+ * 1-based index of the file currently uploading.
+ */
+export async function uploadFlacFiles(
+  files: File[],
+  onProgress?: (fraction: number, fileIndex: number, fileCount: number) => void,
+): Promise<UploadResult> {
+  const result: UploadResult = { staged: 0, skipped: 0, failed: [], oversized: [] };
+
+  const sendable = files.filter((f) => {
+    if (f.size > MAX_UPLOAD_BYTES) {
+      result.oversized.push(f.name);
+      return false;
+    }
+    return true;
+  });
+
+  const totalBytes = sendable.reduce((sum, f) => sum + f.size, 0);
+  let doneBytes = 0;
+
+  for (let i = 0; i < sendable.length; i++) {
+    const file = sendable[i]!;
+    onProgress?.(totalBytes > 0 ? doneBytes / totalBytes : 0, i + 1, sendable.length);
+    try {
+      const res = await uploadOne(file, (loaded) => {
+        onProgress?.(
+          totalBytes > 0 ? (doneBytes + Math.min(loaded, file.size)) / totalBytes : 0,
+          i + 1,
+          sendable.length,
+        );
+      });
+      result.staged += res.staged;
+      result.skipped += res.skipped;
+    } catch {
+      result.failed.push(file.name);
+    }
+    doneBytes += file.size;
+  }
+
+  onProgress?.(1, sendable.length, sendable.length);
+  return result;
 }
 
 /** Admin: the pending review queue. */
