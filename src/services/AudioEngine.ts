@@ -464,16 +464,45 @@ export class AudioEngine implements AudioEngineApi {
   }
 
   /**
-   * Lazy `AudioContext.resume()` after a user gesture. Idempotent: repeated
-   * calls return the same context and only resume when the context is
-   * suspended. Fires `onAnalyserReady` exactly once after the context is up.
+   * Lazy `AudioContext` creation + `resume()` after a user gesture. Idempotent:
+   * repeated calls return the same context and only resume when the context is
+   * suspended. Fires `onAnalyserReady` after the context is up.
+   *
+   * Called from a mount effect (before any gesture), so it first waits for the
+   * page's first pointer/key gesture — creating (or resuming) an AudioContext
+   * earlier makes the browser log an autoplay-policy warning and leaves the
+   * context suspended anyway.
    */
   async initializeAfterGesture(): Promise<void> {
+    await this.waitForFirstGesture();
     const ctx = this.ensureContext();
     if (ctx.state === 'suspended') {
       await ctx.resume();
     }
     this.events.onAnalyserReady(this.analyser);
+  }
+
+  /**
+   * Resolve once the page has seen a user gesture. Resolves immediately when
+   * the context already exists, a gesture already happened, or the
+   * `navigator.userActivation` API is unavailable (jsdom, older WebViews —
+   * where we keep the previous create-at-mount behavior).
+   */
+  private waitForFirstGesture(): Promise<void> {
+    if (this.ctx) return Promise.resolve();
+    const activation = (
+      navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }
+    ).userActivation;
+    if (!activation || activation.hasBeenActive) return Promise.resolve();
+    return new Promise((resolve) => {
+      const onGesture = (): void => {
+        window.removeEventListener('pointerdown', onGesture, true);
+        window.removeEventListener('keydown', onGesture, true);
+        resolve();
+      };
+      window.addEventListener('pointerdown', onGesture, true);
+      window.addEventListener('keydown', onGesture, true);
+    });
   }
 
   /**

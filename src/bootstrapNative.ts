@@ -135,8 +135,11 @@ async function bootstrapAnalysis(): Promise<void> {
   }
 }
 
-/** Run all native bootstraps (guarded; no-ops in a plain browser). */
+/** Run all native bootstraps (Tauri desktop only; no-op in a plain browser). */
 export function bootstrapNative(): void {
+  // Outside the Tauri WebView (the radio.* web app) `listen`/`invoke` can only
+  // throw — skip entirely so the browser console stays clean.
+  if (!('__TAURI_INTERNALS__' in window)) return;
   void bootstrapSubsonic();
   void bootstrapAutoDj();
   void bootstrapAnalysis();
