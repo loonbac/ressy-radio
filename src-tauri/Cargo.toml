@@ -40,6 +40,11 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 jsonwebtoken = "9"
 axum-extra = { version = "0.9", features = ["cookie"] }
 rand = "0.8"
+# Per-user Subsonic credentials: passwords encrypted at rest (AES-256-GCM,
+# key derived with SHA-256 from MUSICA_CREDS_KEY / SESSION_SECRET). Pure Rust
+# so it cross-compiles to ARM.
+aes-gcm = "0.10"
+sha2 = "0.10"
 time = "0.3"
 # Server-side audio analysis (BPM + musical key). Pure-Rust so it cross-compiles
 # to ARM: symphonia decodes FLAC, rustfft powers the chroma/key detection.

@@ -85,11 +85,62 @@
 }
 
 .body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  overflow-y: auto;
+  align-items: start;
+}
+
+/* Left column: the general settings stack. */
+.colMain {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 1.25rem;
-  overflow-y: auto;
+  min-width: 0;
+}
+
+/* Right column: the third-party (Subsonic) app settings continue here, same
+   visual style as the left — just separated by a vertical divider line.
+   Hidden entirely when its content doesn't render (no web session / endpoint
+   unavailable), which also collapses the modal back to the narrow
+   single-column layout via the `:has()` rules. */
+.colAside {
+  min-width: 0;
+  align-self: stretch; /* the divider line spans the full row height */
+  border-left: 1px solid var(--color-border);
+  padding-left: 1.25rem;
+}
+
+.colAside:empty {
+  display: none;
+}
+
+/* Wide two-column modal ONLY when the aside actually has content. */
+.modal:has(.colAside:not(:empty)) {
+  max-width: min(62rem, 100%);
+}
+
+.modal:has(.colAside:not(:empty)) .body {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+}
+
+/* Narrow viewports: stack back into one column (scroll is fine there) and
+   the vertical divider becomes a horizontal one. */
+@media (max-width: 58rem) {
+  .modal:has(.colAside:not(:empty)) {
+    max-width: min(28rem, 100%);
+  }
+  .modal:has(.colAside:not(:empty)) .body {
+    grid-template-columns: 1fr;
+  }
+  .colAside {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid var(--color-border);
+    padding-top: 1.25rem;
+  }
 }
 
 /* A labelled settings section. */

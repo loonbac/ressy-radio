@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { hydratePrefsFromServer } from './services/userPrefs';
+import { fetchSession } from './services/session';
 import './styles/global.css';
 
 const rootElement = document.getElementById('root');
@@ -21,6 +22,9 @@ if (!rootElement) {
  *    hydration so nothing touches the stores too early.
  */
 async function boot(): Promise<void> {
+  // Warm the session cache in parallel so Settings (and any session-aware
+  // surface) renders instantly on first open instead of waiting a round-trip.
+  void fetchSession();
   await hydratePrefsFromServer();
 
   const [{ default: App }, { I18nProvider }, native] = await Promise.all([

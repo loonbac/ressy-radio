@@ -21,6 +21,9 @@ pub struct AuthParams {
     pub u: Option<String>,
     pub t: Option<String>,
     pub s: Option<String>,
+    /// Legacy password auth: plaintext or `enc:<hex>`. Some clients (and the
+    /// Subsonic spec pre-1.13) send this instead of the `t`/`s` token pair.
+    pub p: Option<String>,
     #[serde(rename = "v")]
     pub _v: Option<String>,
     #[serde(rename = "c")]
@@ -36,30 +39,70 @@ pub fn compute_token(token_secret: &str, salt: &str) -> String {
     format!("{:x}", digest)
 }
 
-/// Validate the Subsonic token presented by the client. Returns
-/// `Ok(())` on success or `Err(SubsonicError)` with the appropriate
-/// error code on failure (40 for credentials, 10 for missing params).
+/// Decode a Subsonic `p=` password parameter: either plaintext or
+/// `enc:<hex>` (each byte hex-encoded) per the legacy spec.
+fn decode_password_param(p: &str) -> Option<String> {
+    let Some(hex) = p.strip_prefix("enc:") else {
+        return Some(p.to_string());
+    };
+    if hex.len() % 2 != 0 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(hex.len() / 2);
+    for i in (0..hex.len()).step_by(2) {
+        bytes.push(u8::from_str_radix(&hex[i..i + 2], 16).ok()?);
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// Validate the credentials presented by the client. Returns `Ok(())` on
+/// success or `Err(SubsonicError)` with the appropriate error code on
+/// failure (40 for credentials, 10 for missing params).
+///
+/// The presented username resolves to a secret in one of two places:
+///   * the config user (`state.user` + `state.token_secret`) — the legacy
+///     single hardcoded account;
+///   * a per-user credential configured from the web app's Settings
+///     (`state.subsonic_users`), where the secret is the user's password.
+///
+/// Either token auth (`t = md5(secret + salt)`, with `s`) or password auth
+/// (`p`, plaintext or `enc:` hex) is accepted — clients pick one.
 pub fn validate(state: &AppState, params: &AuthParams) -> Result<(), SubsonicError> {
     let user = params.u.as_deref().ok_or_else(|| {
         SubsonicError::missing_parameter("u")
     })?;
-    let token = params.t.as_deref().ok_or_else(|| {
-        SubsonicError::missing_parameter("t")
-    })?;
-    let salt = params.s.as_deref().ok_or_else(|| {
-        SubsonicError::missing_parameter("s")
-    })?;
 
-    if user != state.user {
+    let secret = if user == state.user {
+        Some(state.token_secret.clone())
+    } else {
+        state
+            .subsonic_users
+            .as_ref()
+            .and_then(|db| db.find_password(user))
+    };
+    let Some(secret) = secret else {
         return Err(SubsonicError::wrong_credentials());
+    };
+
+    // Token auth (preferred; modern clients).
+    if let (Some(token), Some(salt)) = (params.t.as_deref(), params.s.as_deref()) {
+        let expected = compute_token(&secret, salt);
+        if !constant_time_eq(expected.as_bytes(), token.as_bytes()) {
+            return Err(SubsonicError::wrong_credentials());
+        }
+        return Ok(());
     }
 
-    let expected = compute_token(&state.token_secret, salt);
-    if !constant_time_eq(expected.as_bytes(), token.as_bytes()) {
-        return Err(SubsonicError::wrong_credentials());
+    // Password auth (legacy clients): `p=` plaintext or `enc:` hex.
+    if let Some(p) = params.p.as_deref() {
+        let presented = decode_password_param(p).unwrap_or_default();
+        if !constant_time_eq(presented.as_bytes(), secret.as_bytes()) {
+            return Err(SubsonicError::wrong_credentials());
+        }
+        return Ok(());
     }
 
-    Ok(())
+    Err(SubsonicError::missing_parameter("t"))
 }
 
 /// Constant-time byte slice comparison. Avoids leaking token match
@@ -129,7 +172,23 @@ mod tests {
             auto_dj_enabled: Arc::new(RwLock::new(false)),
             cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
             app_handle: None,
+            subsonic_users: None,
         }
+    }
+
+    fn make_state_with_users() -> AppState {
+        let dir = std::env::temp_dir().join(format!(
+            "musica-subsonic-auth-test-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db =
+            crate::subsonic_users::SubsonicUsersDb::open_at(dir.join("users.sqlite")).unwrap();
+        db.set("discord-1", "pepe", "mi-clave-movil").unwrap();
+        let mut state = make_state();
+        state.subsonic_users = Some(db);
+        state
     }
 
     #[test]
@@ -146,18 +205,21 @@ mod tests {
         assert!(actual.chars().all(|c| c.is_ascii_hexdigit()));
     }
 
+    fn token_params(user: &str, secret: &str, salt: &str) -> AuthParams {
+        AuthParams {
+            u: Some(user.into()),
+            t: Some(compute_token(secret, salt)),
+            s: Some(salt.into()),
+            p: None,
+            _v: None,
+            _c: None,
+        }
+    }
+
     #[test]
     fn validate_accepts_correct_token() {
         let state = make_state();
-        let salt = "saltsalt";
-        let token = compute_token(&state.token_secret, salt);
-        let params = AuthParams {
-            u: Some("musica".into()),
-            t: Some(token),
-            s: Some(salt.into()),
-            _v: None,
-            _c: None,
-        };
+        let params = token_params("musica", &state.token_secret, "saltsalt");
         assert!(validate(&state, &params).is_ok());
     }
 
@@ -168,6 +230,7 @@ mod tests {
             u: Some("intruder".into()),
             t: Some("00000000000000000000000000000000".into()),
             s: Some("salt".into()),
+            p: None,
             _v: None,
             _c: None,
         };
@@ -182,10 +245,77 @@ mod tests {
             u: None,
             t: Some("00".into()),
             s: Some("salt".into()),
+            p: None,
             _v: None,
             _c: None,
         };
         let err = validate(&state, &params).unwrap_err();
         assert_eq!(err.code as u32, 10);
+    }
+
+    #[test]
+    fn validate_accepts_configured_user_token_auth() {
+        let state = make_state_with_users();
+        let params = token_params("pepe", "mi-clave-movil", "abcdef");
+        assert!(validate(&state, &params).is_ok());
+    }
+
+    #[test]
+    fn validate_accepts_configured_user_case_insensitive() {
+        let state = make_state_with_users();
+        let params = token_params("PePe", "mi-clave-movil", "abcdef");
+        assert!(validate(&state, &params).is_ok());
+    }
+
+    #[test]
+    fn validate_rejects_configured_user_wrong_password() {
+        let state = make_state_with_users();
+        let params = token_params("pepe", "clave-incorrecta", "abcdef");
+        let err = validate(&state, &params).unwrap_err();
+        assert_eq!(err.code as u32, 40);
+    }
+
+    #[test]
+    fn validate_accepts_plain_password_auth() {
+        let state = make_state_with_users();
+        let params = AuthParams {
+            u: Some("pepe".into()),
+            t: None,
+            s: None,
+            p: Some("mi-clave-movil".into()),
+            _v: None,
+            _c: None,
+        };
+        assert!(validate(&state, &params).is_ok());
+    }
+
+    #[test]
+    fn validate_accepts_enc_hex_password_auth() {
+        let state = make_state_with_users();
+        let hex: String = "mi-clave-movil".bytes().map(|b| format!("{:02x}", b)).collect();
+        let params = AuthParams {
+            u: Some("pepe".into()),
+            t: None,
+            s: None,
+            p: Some(format!("enc:{hex}")),
+            _v: None,
+            _c: None,
+        };
+        assert!(validate(&state, &params).is_ok());
+    }
+
+    #[test]
+    fn validate_rejects_wrong_password_auth() {
+        let state = make_state_with_users();
+        let params = AuthParams {
+            u: Some("pepe".into()),
+            t: None,
+            s: None,
+            p: Some("nope".into()),
+            _v: None,
+            _c: None,
+        };
+        let err = validate(&state, &params).unwrap_err();
+        assert_eq!(err.code as u32, 40);
     }
 }

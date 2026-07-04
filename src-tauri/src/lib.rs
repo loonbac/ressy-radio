@@ -25,6 +25,7 @@ use tracing_subscriber::EnvFilter;
 mod auth;
 mod autodj;
 mod prefs;
+pub mod subsonic_users;
 mod uploads;
 mod net;
 pub mod library;
@@ -173,6 +174,7 @@ async fn spawn_subsonic(app_handle: AppHandle, auto_dj: Arc<RwLock<bool>>) {
         auto_dj_enabled: auto_dj,
         cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
         app_handle: Some(app_handle.clone()),
+        subsonic_users: None,
     };
 
     let (listener, bound_addr) = match bind_with_fallback(cfg.port).await {
@@ -527,7 +529,23 @@ pub async fn run_server_only() -> Result<(), String> {
     // middleware requires a Discord session for the web app (not /auth, /rest).
     // `/api/analysis` — the SPA reads the server's BPM/key cache to power
     // Auto-DJ and the "analysed" indicator. Gated (needs a Discord session).
-    let mut router = subsonic::build_router((*state).clone()).merge(auth::auth_router());
+    // Per-user Subsonic credentials (configured in Settings → mobile apps).
+    // Wired into the `/rest` auth (so phones can log in with them) and exposed
+    // at `/api/subsonic-creds` for the SPA (gated by the Discord session).
+    let subsonic_users_db = match subsonic_users::SubsonicUsersDb::open() {
+        Ok(db) => Some(db),
+        Err(e) => {
+            tracing::warn!("subsonic user credentials disabled: {}", e);
+            None
+        }
+    };
+    let mut rest_state = (*state).clone();
+    rest_state.subsonic_users = subsonic_users_db.clone();
+
+    let mut router = subsonic::build_router(rest_state).merge(auth::auth_router());
+    if let Some(sdb) = subsonic_users_db {
+        router = router.merge(subsonic_users::web::router(sdb));
+    }
     if let Some(q) = analysis_queue {
         router = router.merge(
             axum::Router::new()
@@ -1000,6 +1018,7 @@ pub mod __test_support {
             auto_dj_enabled: Arc::new(RwLock::new(false)),
             cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
             app_handle: None,
+            subsonic_users: None,
         }
     }
 
@@ -1017,6 +1036,7 @@ pub mod __test_support {
             auto_dj_enabled: Arc::new(RwLock::new(false)),
             cover_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
             app_handle: None,
+            subsonic_users: None,
         }
     }
 

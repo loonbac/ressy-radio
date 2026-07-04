@@ -276,6 +276,44 @@ export interface Translations {
     account: string;
     /** Log-out button label. */
     logout: string;
+    /** Section label above the mobile (Subsonic) credentials block. */
+    mobileApps: string;
+    /** Explainer shown during setup (not yet configured). */
+    mobileAppsHint: string;
+    /** Label for the server address row. */
+    mobileServer: string;
+    /** Username field label. */
+    mobileUsername: string;
+    /** Password field label. */
+    mobilePassword: string;
+    /** Save button. */
+    mobileSave: string;
+    /** Headline once credentials are stored. */
+    mobileSavedTitle: string;
+    /** Note under the saved state: password is encrypted, change any time. */
+    mobileSavedNote: string;
+    /** Success message right after saving. */
+    mobileSaved: string;
+    /** Success message right after a password change. */
+    mobilePasswordChanged: string;
+    /** Change-password button. */
+    mobileChangePassword: string;
+    /** New-password field label (change flow). */
+    mobileNewPassword: string;
+    /** Cancel button (change flow). */
+    mobileCancel: string;
+    /** Remove-access button. */
+    mobileRemove: string;
+    /** Confirm prompt before removing access. */
+    mobileRemoveConfirm: string;
+    /** Copy-to-clipboard button. */
+    mobileCopy: string;
+    /** Copy feedback. */
+    mobileCopied: string;
+    /** Show-password toggle aria label. */
+    mobileShowPassword: string;
+    /** Hide-password toggle aria label. */
+    mobileHidePassword: string;
   };
   /** Track details modal — file metadata + server analysis. */
   details: {
@@ -304,14 +342,12 @@ export interface Translations {
   };
   /**
    * Auto-DJ UI surface. Keys map directly to the components under
-   * `src/features/dj/` (DjToggle, CrossfadePreview, AnalysisStatus,
-   * QrServerPanel). Interpolation placeholders are documented inline.
+   * `src/features/dj/` (DjToggle, CrossfadePreview, AnalysisStatus).
+   * Interpolation placeholders are documented inline.
    */
   dj: {
     /** Section header in the navigation sidebar. */
     sectionTitle: string;
-    /** Sub-section / card title for the QR-server panel. */
-    serverTitle: string;
     toggle: {
       /** Static label rendered next to the toggle. */
       label: string;
@@ -350,26 +386,6 @@ export interface Translations {
       label: string;
       /** Aria label for the same button. */
       aria: string;
-    };
-    server: {
-      /** Panel title rendered above the QR code. */
-      title: string;
-      /** URL line — receives the full URL. */
-      url: (url: string) => string;
-      /** Copy-to-clipboard button label. */
-      copyButton: string;
-      /** Aria label for the copy-to-clipboard button. */
-      copyAria: (url: string) => string;
-      /** Body copy explaining what to scan from. */
-      instructions: string;
-      /** Dismiss / close button label. */
-      dismiss: string;
-      /** "Open server panel" trigger label. */
-      open: string;
-      /** Aria label for the open trigger. */
-      openAria: string;
-      /** Placeholder shown until the Rust server announces a port. */
-      starting: string;
     };
   };
 }

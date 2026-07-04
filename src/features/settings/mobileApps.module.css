@@ -1,0 +1,172 @@
+/* Mobile (Subsonic) credentials block inside the Settings modal.
+   Everything stacks vertically with clear gaps — no side-by-side squeeze. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.fieldLabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* One horizontal row: input/value + its side button, clearly separated. */
+.inputRow {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+/* Fixed Discord-derived part of the username, rendered as a chip glued to
+   the left of the suffix input. */
+.prefixChip {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0.5rem 0.65rem;
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  color: var(--color-cyan);
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  color: var(--color-text);
+  font-size: 0.85rem;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 1px;
+}
+
+/* Read-only values (server address, saved username). */
+.valueBox {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.65rem;
+  background: var(--color-card-hover-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  font-size: 0.82rem;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smallButton {
+  flex-shrink: 0;
+  padding: 0.5rem 0.7rem;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: 0.14s ease;
+}
+
+.smallButton:hover {
+  color: var(--color-text);
+  background: var(--color-card-hover-bg);
+}
+
+/* "Guardado correctamente" headline with a check icon. */
+.savedHead {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--color-cyan);
+}
+
+.savedTitle {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.saveButton {
+  padding: 0.55rem 1.1rem;
+  border: none;
+  border-radius: var(--control-radius);
+  background: var(--color-cyan);
+  color: #06231b;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: filter 0.14s ease;
+}
+
+.saveButton:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.saveButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.removeButton {
+  padding: 0.5rem 0.85rem;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: 0.14s ease;
+}
+
+.removeButton:hover:not(:disabled) {
+  color: #ff6b6b;
+  border-color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.08);
+}
+
+.messageOk,
+.messageError {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+}
+
+.messageOk {
+  color: var(--color-cyan);
+}
+
+.messageError {
+  color: #ff6b6b;
+}

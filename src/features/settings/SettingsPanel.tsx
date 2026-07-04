@@ -4,6 +4,9 @@ import Icon from '../../components/common/Icon';
 import LanguageSelector from '../../components/common/LanguageSelector';
 import DjSidebarSection from '../dj/components/DjSidebarSection';
 import AccentColorPicker from './AccentColorPicker';
+import MobileAppsSection from './MobileAppsSection';
+import { fetchSession, getCachedSession, type SessionUser } from '../../services/session';
+import { useAnimatedClose } from '../../utils/useAnimatedClose';
 import styles from './settings.module.css';
 
 /**
@@ -21,22 +24,20 @@ export interface SettingsPanelProps {
 
 function SettingsPanel({ onClose }: SettingsPanelProps) {
   const t = useT();
+  // Exit animation: every close path goes through `requestClose`, which plays
+  // the *-out classes and unmounts (real onClose) when they finish.
+  const { closing, requestClose } = useAnimatedClose(onClose);
 
   // Web session (Discord). `null` = no server session (e.g. Tauri desktop, or
-  // login not configured) → the account block stays hidden.
-  const [account, setAccount] = useState<{ name: string } | null>(null);
+  // login not configured) → the account block stays hidden. The module-level
+  // cache (primed at boot) makes the block render instantly; the effect just
+  // revalidates in the background.
+  const [account, setAccount] = useState<SessionUser | null>(() => getCachedSession() ?? null);
   useEffect(() => {
     let alive = true;
-    fetch('/auth/me', { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { name?: string } | null) => {
-        if (alive && data && typeof data.name === 'string') {
-          setAccount({ name: data.name });
-        }
-      })
-      .catch(() => {
-        /* offline / no auth server — leave the account block hidden */
-      });
+    void fetchSession().then((user) => {
+      if (alive) setAccount(user);
+    });
     return () => {
       alive = false;
     };
@@ -53,10 +54,10 @@ function SettingsPanel({ onClose }: SettingsPanelProps) {
     (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        requestClose();
       }
     },
-    [onClose],
+    [requestClose],
   );
 
   useEffect(() => {
@@ -68,13 +69,13 @@ function SettingsPanel({ onClose }: SettingsPanelProps) {
 
   return (
     <div
-      className={styles.backdrop}
+      className={`${styles.backdrop} ${closing ? 'anim-fade-out' : 'anim-fade-in'}`}
       role="presentation"
-      onClick={onClose}
+      onClick={requestClose}
       data-testid="settings-backdrop"
     >
       <div
-        className={styles.modal}
+        className={`${styles.modal} ${closing ? 'anim-scale-out' : 'anim-scale-in'}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
@@ -88,7 +89,7 @@ function SettingsPanel({ onClose }: SettingsPanelProps) {
           <button
             type="button"
             className={styles.dismiss}
-            onClick={onClose}
+            onClick={requestClose}
             aria-label={t.settings.dismiss}
             data-testid="settings-dismiss"
           >
@@ -96,40 +97,48 @@ function SettingsPanel({ onClose }: SettingsPanelProps) {
           </button>
         </header>
 
+        {/* Two-column layout: general settings on the left; the mobile
+            (third-party Subsonic app) panel on the right. The right column
+            hides itself (and the modal narrows back) when there is no web
+            session or the server lacks the endpoint — see `.colAside`. */}
         <div className={styles.body}>
-          <section className={styles.section}>
-            <span className={styles.sectionLabel}>{t.settings.language}</span>
-            <LanguageSelector />
-          </section>
-
-          <section className={styles.section}>
-            <span className={styles.sectionLabel}>{t.settings.accentColor}</span>
-            <AccentColorPicker />
-          </section>
-
-          {/* Auto-DJ / crossfade / normalizer / analysis / server — the whole
-              DJ control block, store-driven, relocated out of the sidebar. */}
-          <DjSidebarSection />
-
-          {account && (
+          <div className={styles.colMain}>
             <section className={styles.section}>
-              <span className={styles.sectionLabel}>{t.settings.account}</span>
-              <div className={styles.accountRow}>
-                <span className={styles.accountName} data-testid="account-name">
-                  {account.name}
-                </span>
-                <button
-                  type="button"
-                  className={styles.logoutButton}
-                  onClick={handleLogout}
-                  data-testid="logout-button"
-                >
-                  <Icon name="log-out" size={16} aria-hidden />
-                  {t.settings.logout}
-                </button>
-              </div>
+              <span className={styles.sectionLabel}>{t.settings.language}</span>
+              <LanguageSelector />
             </section>
-          )}
+
+            <section className={styles.section}>
+              <span className={styles.sectionLabel}>{t.settings.accentColor}</span>
+              <AccentColorPicker />
+            </section>
+
+            {/* Auto-DJ / crossfade / normalizer / analysis / server — the whole
+                DJ control block, store-driven, relocated out of the sidebar. */}
+            <DjSidebarSection />
+
+            {account && (
+              <section className={styles.section}>
+                <span className={styles.sectionLabel}>{t.settings.account}</span>
+                <div className={styles.accountRow}>
+                  <span className={styles.accountName} data-testid="account-name">
+                    {account.name}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.logoutButton}
+                    onClick={handleLogout}
+                    data-testid="logout-button"
+                  >
+                    <Icon name="log-out" size={16} aria-hidden />
+                    {t.settings.logout}
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+
+          <aside className={styles.colAside}>{account && <MobileAppsSection />}</aside>
         </div>
       </div>
     </div>

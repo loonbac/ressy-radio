@@ -60,6 +60,10 @@ pub struct AppState {
     /// Optional event-emitter handle for emitting events from handlers.
     /// `None` in tests and always `None` in the headless server build.
     pub app_handle: Option<EventEmitter>,
+    /// Per-user Subsonic credentials configured from the web app's Settings.
+    /// `None` in tests / the desktop build; the headless server wires it so
+    /// mobile clients can authenticate with user-chosen username + password.
+    pub subsonic_users: Option<crate::subsonic_users::SubsonicUsersDb>,
 }
 
 /// A cached picture extracted from an embedded tag. Stored in
@@ -96,6 +100,7 @@ impl AppState {
             auto_dj_enabled: Arc::new(RwLock::new(false)),
             cover_cache: Arc::new(RwLock::new(HashMap::new())),
             app_handle: None,
+            subsonic_users: None,
         })
     }
 }

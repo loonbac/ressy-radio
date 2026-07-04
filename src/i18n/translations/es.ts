@@ -245,6 +245,28 @@ export const es: Translations = {
     dismiss: 'Cerrar ajustes',
     account: 'Cuenta',
     logout: 'Cerrar sesión',
+    mobileApps: 'Escuchar en el móvil',
+    mobileAppsHint:
+      'Usa cualquier app compatible con Subsonic (Symfonium, substreamer, DSub…). Completa tu usuario, elige una contraseña y escríbelos en la app junto con la dirección del servidor.',
+    mobileServer: 'Dirección del servidor',
+    mobileUsername: 'Usuario',
+    mobilePassword: 'Contraseña',
+    mobileSave: 'Guardar',
+    mobileSavedTitle: 'Guardado correctamente',
+    mobileSavedNote:
+      'Tu contraseña se guarda cifrada en el servidor y no se puede ver. ¿La olvidaste? Cámbiala aquí las veces que quieras.',
+    mobileSaved: 'Guardado correctamente — ya puedes conectarte desde tu app móvil.',
+    mobilePasswordChanged: 'Contraseña actualizada.',
+    mobileChangePassword: 'Cambiar contraseña',
+    mobileNewPassword: 'Nueva contraseña',
+    mobileCancel: 'Cancelar',
+    mobileRemove: 'Quitar acceso',
+    mobileRemoveConfirm:
+      '¿Quitar el acceso móvil? Las apps que usen estas credenciales dejarán de funcionar.',
+    mobileCopy: 'Copiar',
+    mobileCopied: 'Copiado',
+    mobileShowPassword: 'Mostrar contraseña',
+    mobileHidePassword: 'Ocultar contraseña',
   },
   details: {
     metadata: 'Metadatos',
@@ -280,7 +302,6 @@ export const es: Translations = {
   },
   dj: {
     sectionTitle: 'Modo DJ',
-    serverTitle: 'Servidor Auto-DJ',
     toggle: {
       label: 'Auto-DJ',
       on: 'Auto-DJ activado',
@@ -300,18 +321,6 @@ export const es: Translations = {
     skipTransition: {
       label: 'Saltar transición',
       aria: 'Saltar la transición de crossfade actual',
-    },
-    server: {
-      title: 'Servidor Auto-DJ',
-      url: (url) => url,
-      copyButton: 'Copiar URL',
-      copyAria: (url) => `Copiar la URL del servidor ${url} al portapapeles`,
-      instructions:
-        'Escanea desde Symfonium (o cualquier cliente Subsonic) para agregar este servidor. También puedes escribir la URL manualmente.',
-      dismiss: 'Cerrar',
-      open: 'Mostrar QR del servidor',
-      openAria: 'Mostrar el código QR del servidor',
-      starting: 'Iniciando el servidor…',
     },
   },
 };

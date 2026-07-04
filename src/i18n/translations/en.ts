@@ -229,6 +229,28 @@ export const en: Translations = {
     dismiss: 'Close settings',
     account: 'Account',
     logout: 'Log out',
+    mobileApps: 'Listen on your phone',
+    mobileAppsHint:
+      'Use any Subsonic-compatible app (Symfonium, substreamer, DSub…). Complete your username, pick a password, and enter them in the app together with the server address.',
+    mobileServer: 'Server address',
+    mobileUsername: 'Username',
+    mobilePassword: 'Password',
+    mobileSave: 'Save',
+    mobileSavedTitle: 'Saved successfully',
+    mobileSavedNote:
+      'Your password is stored encrypted on the server and cannot be viewed. Forgot it? Change it here as many times as you want.',
+    mobileSaved: 'Saved successfully — you can now connect from your mobile app.',
+    mobilePasswordChanged: 'Password updated.',
+    mobileChangePassword: 'Change password',
+    mobileNewPassword: 'New password',
+    mobileCancel: 'Cancel',
+    mobileRemove: 'Remove access',
+    mobileRemoveConfirm:
+      'Remove mobile access? Apps using these credentials will stop working.',
+    mobileCopy: 'Copy',
+    mobileCopied: 'Copied',
+    mobileShowPassword: 'Show password',
+    mobileHidePassword: 'Hide password',
   },
   details: {
     metadata: 'Metadata',
@@ -261,7 +283,6 @@ export const en: Translations = {
   },
   dj: {
     sectionTitle: 'DJ Mode',
-    serverTitle: 'Auto-DJ Server',
     toggle: {
       label: 'Auto-DJ',
       on: 'Auto-DJ on',
@@ -281,18 +302,6 @@ export const en: Translations = {
     skipTransition: {
       label: 'Skip transition',
       aria: 'Skip the current crossfade transition',
-    },
-    server: {
-      title: 'Auto-DJ Server',
-      url: (url) => url,
-      copyButton: 'Copy URL',
-      copyAria: (url) => `Copy server URL ${url} to clipboard`,
-      instructions:
-        'Scan from Symfonium (or any Subsonic client) to add this server. Manual entry works too.',
-      dismiss: 'Dismiss',
-      open: 'Show server QR',
-      openAria: 'Show server QR code',
-      starting: 'Starting server…',
     },
   },
 };
