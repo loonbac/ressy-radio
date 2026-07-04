@@ -47,6 +47,150 @@
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * UI action keyframes — every interactive surface animates in with    *
+ * one of these. Declared globally (like the CRT set above) so any     *
+ * CSS module can opt in by name without redefining keyframes.         *
+ *                                                                     *
+ *   ui-fade-in        overlays / backdrops                            *
+ *   ui-scale-in       modals / dialogs (pop from 96%)                 *
+ *   ui-rise-in        panels, sections, messages (slide up + fade)    *
+ *   ui-slide-in-left  content entering from the left (nav sections)   *
+ *   ui-slide-in-right side panels entering from the right (queue)     *
+ *   ui-pulse          attention loop (dropzone drag-over)             *
+ * ------------------------------------------------------------------ */
+
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ui-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ui-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-0.6rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ui-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(0.6rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ui-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.015);
+  }
+}
+
+/* Exit counterparts — played during the "closing" phase that
+   `useAnimatedClose` inserts before a modal/panel unmounts. */
+@keyframes ui-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-scale-out {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Animation utility classes.                                          *
+ *                                                                     *
+ * IMPORTANT: these are GLOBAL classes applied from JSX (e.g.          *
+ * `className={`${styles.modal} anim-scale-in`}`), NOT referenced      *
+ * from CSS modules. Vite's CSS-modules transform hashes animation     *
+ * names referenced inside a module (`animation: ui-scale-in` becomes  *
+ * `_ui-scale-in_ab12_1`), which silently points at a keyframe that    *
+ * does not exist — the animation never runs. Applying the global      *
+ * class from markup sidesteps the renaming entirely.                  *
+ * ------------------------------------------------------------------ */
+
+.anim-fade-in {
+  animation: ui-fade-in 0.18s ease;
+}
+
+.anim-scale-in {
+  animation: ui-scale-in 0.22s cubic-bezier(0.21, 1.02, 0.55, 1);
+}
+
+.anim-rise-in {
+  animation: ui-rise-in 0.22s ease;
+}
+
+.anim-slide-in-left {
+  animation: ui-slide-in-left 0.2s ease;
+}
+
+.anim-slide-in-right {
+  animation: ui-slide-in-right 0.2s ease;
+}
+
+.anim-pulse {
+  animation: ui-pulse 0.9s ease-in-out infinite;
+}
+
+/* Exit classes: `forwards` keeps the final (invisible) frame so the element
+   doesn't flash back while waiting for React to unmount it. */
+.anim-fade-out {
+  animation: ui-fade-out 0.16s ease forwards;
+}
+
+.anim-scale-out {
+  animation: ui-scale-out 0.18s ease forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

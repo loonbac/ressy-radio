@@ -1,8 +1,9 @@
 {
-  "version": "1.2.2",
-  "date": "2026-07-02",
+  "version": "1.4.0",
+  "date": "2026-07-03",
   "changelog": [
-    "En 'Subir música' ahora se muestra tu usuario, tu ID de Discord y si eres administrador — así puedes verificar tu estado.",
-    "Subir música: sigue el estado de tus subidas (pendiente/aprobada/rechazada con motivo)."
+    "Escuchar en el móvil, renovado: tu usuario ahora es tuNombre@loQueElijas, con un setup guiado. Al guardar verás la confirmación y podrás cambiar la contraseña cuando quieras.",
+    "Tu contraseña del móvil ahora se guarda cifrada en el servidor y nunca se muestra.",
+    "Animaciones al cerrar los menús y paneles (además de al abrirlos)."
   ]
 }

@@ -4,6 +4,7 @@ import Icon from '../../../components/common/Icon';
 import { useLibraryStore } from '../../../stores/libraryStore';
 import { useTrackAnalysis } from '../../dj/useTrackAnalysis';
 import { formatTime } from '../../../utils/format';
+import { useAnimatedClose } from '../../../utils/useAnimatedClose';
 import styles from './trackDetails.module.css';
 
 /**
@@ -32,6 +33,7 @@ function formatBytes(bytes: number): string {
 
 function TrackDetailsModal({ trackId, onClose }: TrackDetailsModalProps) {
   const t = useT();
+  const { closing, requestClose } = useAnimatedClose(onClose);
   const track = useLibraryStore((s) => s.tracksById[trackId]);
   const analysis = useTrackAnalysis(trackId);
 
@@ -39,10 +41,10 @@ function TrackDetailsModal({ trackId, onClose }: TrackDetailsModalProps) {
     (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        requestClose();
       }
     },
-    [onClose],
+    [requestClose],
   );
 
   useEffect(() => {
@@ -76,9 +78,9 @@ function TrackDetailsModal({ trackId, onClose }: TrackDetailsModalProps) {
   if (remote && remote.size > 0) rows.push({ label: md.size, value: formatBytes(remote.size) });
 
   return (
-    <div className={styles.backdrop} role="presentation" onClick={onClose} data-testid="track-details-backdrop">
+    <div className={`${styles.backdrop} ${closing ? 'anim-fade-out' : 'anim-fade-in'}`} role="presentation" onClick={requestClose} data-testid="track-details-backdrop">
       <div
-        className={styles.modal}
+        className={`${styles.modal} ${closing ? 'anim-scale-out' : 'anim-scale-in'}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="track-details-title"
@@ -92,7 +94,7 @@ function TrackDetailsModal({ trackId, onClose }: TrackDetailsModalProps) {
           <button
             type="button"
             className={styles.dismiss}
-            onClick={onClose}
+            onClick={requestClose}
             aria-label={t.settings.dismiss}
             data-testid="track-details-dismiss"
           >

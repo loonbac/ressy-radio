@@ -55,6 +55,18 @@ body {
   outline-offset: 2px;
 }
 
+/* Universal press feedback: every button dips slightly while held, so every
+   click "does something" visually even before its handler paints. Element-
+   level selector keeps specificity at (0,0,1) so component classes can still
+   override transform freely. */
+button {
+  transition: transform 0.1s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
 /* Scrollbar styling — keep the desktop feel inside scrollable panels. */
 * {
   scrollbar-width: thin;

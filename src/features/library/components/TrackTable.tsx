@@ -78,7 +78,7 @@ function TrackTable({
 
   return (
     <div
-      className={styles.trackTable}
+      className={`${styles.trackTable} anim-rise-in`}
       role="grid"
       aria-rowcount={tracks.length + 1}
       data-testid="track-table"

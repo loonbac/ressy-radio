@@ -57,7 +57,7 @@ function ArtistGrid({
   }
 
   return (
-    <div className={styles.artistGrid} role="list" data-testid="artist-grid">
+    <div className={`${styles.artistGrid} anim-rise-in`} role="list" data-testid="artist-grid">
       {artists.map((artist) => (
         <ArtistCard
           key={artist.id}

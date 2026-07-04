@@ -149,7 +149,7 @@ function PlaylistWorkspace({
         />
 
         <form
-          className={styles.playlistCreateForm}
+          className={`${styles.playlistCreateForm} anim-rise-in`}
           onSubmit={handleCreateSubmit}
           data-testid="playlist-create-form"
         >

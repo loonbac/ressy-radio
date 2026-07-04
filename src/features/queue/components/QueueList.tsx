@@ -172,7 +172,7 @@ function QueueListRow({
     onReorder(index, index + 1);
   }
 
-  const rowClass = [styles.queueItem, isCurrent ? styles.queueItemCurrent : undefined]
+  const rowClass = [styles.queueItem, 'anim-slide-in-right', isCurrent ? styles.queueItemCurrent : undefined]
     .filter(Boolean)
     .join(' ');
 

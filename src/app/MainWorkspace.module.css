@@ -20,3 +20,14 @@
   background: var(--color-bg);
   box-sizing: border-box;
 }
+
+/* Enter animation for the active surface — the wrapper is keyed by surface
+   in MainWorkspace.tsx, so every section switch remounts it and replays this. */
+.sectionEnter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}

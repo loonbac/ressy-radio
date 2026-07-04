@@ -54,7 +54,7 @@ function AlbumGrid({
   }
 
   return (
-    <div className={styles.albumGrid} role="list" data-testid="album-grid">
+    <div className={`${styles.albumGrid} anim-rise-in`} role="list" data-testid="album-grid">
       {albums.map((album) => (
         <AlbumCard
           key={album.id}

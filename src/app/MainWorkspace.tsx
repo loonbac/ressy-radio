@@ -55,7 +55,13 @@ function MainWorkspace({ activeSection, libraryWorkspace, playlistWorkspace }: M
       data-section={activeSection}
       data-surface={surface}
     >
-      {node}
+      {/* Keyed by surface so switching sections remounts the wrapper and
+          plays the enter animation (see `.sectionEnter`). Keyed by surface —
+          not section — so intra-library switches (albums → artists) that
+          share the workspace node don't remount the whole library tree. */}
+      <div key={surface} className={`${styles.sectionEnter} anim-rise-in`}>
+        {node}
+      </div>
     </div>
   );
 }

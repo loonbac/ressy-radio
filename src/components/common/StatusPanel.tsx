@@ -54,7 +54,7 @@ function StatusPanel({
   onAction,
   className,
 }: StatusPanelProps) {
-  const composed = [styles.statusPanel, KIND_CLASS[kind], className]
+  const composed = [styles.statusPanel, 'anim-rise-in', KIND_CLASS[kind], className]
     .filter(Boolean)
     .join(' ');
 

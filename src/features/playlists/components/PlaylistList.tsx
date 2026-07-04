@@ -104,6 +104,7 @@ function PlaylistListItem({ playlist, isSelected, onSelect }: PlaylistListItemPr
 
   const rowClass = [
     styles.playlistItem,
+    'anim-slide-in-left',
     isSelected ? styles.playlistItemSelected : undefined,
   ]
     .filter(Boolean)
